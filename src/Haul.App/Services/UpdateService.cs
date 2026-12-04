@@ -36,7 +36,7 @@ public static class UpdateService
     /// Only the published single-file Haul.exe can replace itself; a development build (Haul.exe next to its DLLs)
     /// can check, but not install.
     /// </summary>
-    public static bool CanInstall => string.IsNullOrEmpty(typeof(UpdateService).Assembly.Location) && Environment.ProcessPath is not null;
+    public static bool CanInstall { get; } = Updater.IsSingleFile(Environment.ProcessPath, typeof(UpdateService).Assembly.Location);
 
     public static string ReleasesPage => _updater?.ReleasesPage ?? $"https://github.com/{Updater.Repository}/releases";
 

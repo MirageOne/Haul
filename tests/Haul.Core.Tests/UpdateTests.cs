@@ -209,6 +209,19 @@ public sealed class UpdateTests : IDisposable
         Assert.Contains("no checksum", error.Message);
     }
 
+    [Theory]
+    // Published, code loaded from inside the exe.
+    [InlineData(@"C:\Users\me\AppData\Local\Programs\Haul\Haul.exe", "", true)]
+    // Published, code unpacked to %TEMP%\.net (how Haul's WinUI build runs).
+    [InlineData(@"C:\Users\me\AppData\Local\Programs\Haul\Haul.exe", @"C:\Users\me\AppData\Local\Temp\.net\Haul\YACpTvwtLvnT\Haul.dll", true)]
+    [InlineData(@"D:\Tools\Haul.exe", @"C:\Users\me\AppData\Local\Temp\.net\Haul\abc\Haul.dll", true)]
+    // Development build: Haul.dll right beside Haul.exe.
+    [InlineData(@"C:\src\Haul\bin\Debug\win-x64\Haul.exe", @"C:\src\Haul\bin\Debug\win-x64\Haul.dll", false)]
+    [InlineData(@"C:\src\Haul\bin\Debug\win-x64\Haul.exe", @"c:\SRC\haul\bin\debug\WIN-X64\Haul.dll", false)]
+    [InlineData(null, "", false)]
+    public void Only_a_published_single_file_Haul_counts_as_able_to_update_itself(string? exe, string? location, bool expected) =>
+        Assert.Equal(expected, Updater.IsSingleFile(exe, location));
+
     [Fact]
     public void Installing_swaps_the_program_and_puts_it_back_if_that_fails()
     {

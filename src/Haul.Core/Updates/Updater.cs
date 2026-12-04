@@ -225,6 +225,27 @@ public sealed partial class Updater(HttpClient http, string repository = Updater
         }
     }
 
+    /// <summary>
+    /// Whether the running program is a published single-file Haul.exe, which can replace itself, rather than a
+    /// development build (Haul.exe beside Haul.dll and the rest). A single-file exe either loads its code from inside
+    /// itself (no location) or unpacks it to a folder of its own under %TEMP%\.net, never beside the exe.
+    /// </summary>
+    public static bool IsSingleFile(string? processPath, string? assemblyLocation)
+    {
+        if (string.IsNullOrEmpty(processPath))
+        {
+            return false;
+        }
+        if (string.IsNullOrEmpty(assemblyLocation))
+        {
+            return true;
+        }
+        return !string.Equals(
+            Path.GetFullPath(Path.GetDirectoryName(assemblyLocation)!).TrimEnd('\\', '/'),
+            Path.GetFullPath(Path.GetDirectoryName(processPath)!).TrimEnd('\\', '/'),
+            StringComparison.OrdinalIgnoreCase);
+    }
+
     /// <summary>Removes what an update left behind (the old program); quietly leaves it if it's still in use.</summary>
     public static void CleanUp(string currentExe)
     {

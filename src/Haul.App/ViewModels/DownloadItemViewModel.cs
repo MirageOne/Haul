@@ -159,6 +159,10 @@ public sealed partial class DownloadItemViewModel : ObservableObject
         Host = Uri.TryCreate(item.Url, UriKind.Absolute, out var uri) ? uri.Host : "";
         var connections = status == DownloadStatus.Downloading && item.ActiveConnections > 1
             ? $" · {item.ActiveConnections} connections" : "";
+        if (item.SpeedLimitKBps is { } limit && status != DownloadStatus.Completed)
+        {
+            connections += $" · max {FileNames.FormatSpeed(limit * 1024.0)}";
+        }
         var mirrors = item.Mirrors.Count;
         if (mirrors > 0 && status != DownloadStatus.Completed)
         {

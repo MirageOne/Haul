@@ -718,7 +718,7 @@ public sealed class DownloadManager : IAsyncDisposable
     private async Task RunAsync(DownloadItem item, CancellationTokenSource cts)
     {
         var settings = _settings();
-        var options = new DownloadOptions { MaxConnections = settings.ConnectionsPerDownload };
+        var options = new DownloadOptions { MaxConnections = item.MaxConnections ?? settings.ConnectionsPerDownload };
         try
         {
             item.Attempts++;
@@ -741,7 +741,12 @@ public sealed class DownloadManager : IAsyncDisposable
             if (item.Status != DownloadStatus.Paused && !_shutdown.IsCancellationRequested)
             {
                 // Held back by the schedule: it carries on by itself once the hold is lifted.
-                item.Status = _held ? DownloadStatus.Queued : DownloadStatus.Paused;
+                bool restarting;
+                lock (_gate)
+                {
+                    restarting = _restarting.Remove(item.Id);
+                }
+                item.Status = _held || restarting ? DownloadStatus.Queued : DownloadStatus.Paused;
             }
         }
         catch (Exception ex)
@@ -770,6 +775,7 @@ public sealed class DownloadManager : IAsyncDisposable
             lock (_gate)
             {
                 _running.Remove(item.Id);
+                _restarting.Remove(item.Id); // finished or failed before the restart took effect
             }
             cts.Dispose();
             MarkChanged();
@@ -846,11 +852,14 @@ public sealed class DownloadManager : IAsyncDisposable
             return; // extracts once the check passes
         }
 
-        if (settings.ExtractArchives)
+        if (ShouldExtract(item))
         {
             Extract(item);
         }
     }
+
+    /// <summary>Whether a finished archive is extracted: its own choice, or the setting.</summary>
+    private bool ShouldExtract(DownloadItem item) => item.Extract ?? _settings().ExtractArchives;
 
     /// <summary>The checksum for a finished download from a checksum file in its folder that is in the list.</summary>
     private (string Expected, string Source)? FindChecksum(DownloadItem item)
@@ -1022,7 +1031,7 @@ public sealed class DownloadManager : IAsyncDisposable
                 Extract(item); // marks the set as blocked
             }
         }
-        else if (item.Verification == VerifyState.Passed && _settings().ExtractArchives && IsArchive(item)
+        else if (item.Verification == VerifyState.Passed && ShouldExtract(item) && IsArchive(item)
             && item.Extraction is ExtractState.None or ExtractState.Waiting)
         {
             Extract(item);
@@ -1081,6 +1090,52 @@ public sealed class DownloadManager : IAsyncDisposable
 
         MarkChanged();
         foreach (var item in retry)
+        {
+            Extract(item);
+        }
+    }
+
+    /// <summary>Downloads stopped only to start again at once with new settings.</summary>
+    private readonly HashSet<Guid> _restarting = [];
+
+    /// <summary>
+    /// Gives downloads settings of their own; null means "as in Settings" (or, for the speed, no limit of its own).
+    /// A new speed limit applies at once. Running downloads whose connection count changes restart to use it,
+    /// keeping what they have. A finished archive that should now be extracted is extracted.
+    /// </summary>
+    public void SetDownloadSettings(IEnumerable<DownloadItem> items, int? connections, int? speedLimitKBps, bool? extract)
+    {
+        connections = connections is { } c ? Math.Clamp(c, 1, 32) : null;
+        var restart = new List<CancellationTokenSource>();
+        var toExtract = new List<DownloadItem>();
+        lock (_gate)
+        {
+            foreach (var item in items)
+            {
+                if (item.MaxConnections != connections && _running.TryGetValue(item.Id, out var cts) && item.Status != DownloadStatus.Verifying)
+                {
+                    _restarting.Add(item.Id);
+                    restart.Add(cts);
+                }
+
+                item.MaxConnections = connections;
+                item.SpeedLimitKBps = speedLimitKBps;
+                var wasExtracting = item.Extract ?? _settings().ExtractArchives;
+                item.Extract = extract;
+                if (!wasExtracting && extract == true && item.Status == DownloadStatus.Completed && IsArchive(item)
+                    && item.Extraction == ExtractState.None && item.Verification != VerifyState.Checking && File.Exists(item.FullPath))
+                {
+                    toExtract.Add(item);
+                }
+            }
+        }
+
+        foreach (var cts in restart)
+        {
+            cts.Cancel();
+        }
+        MarkChanged();
+        foreach (var item in toExtract)
         {
             Extract(item);
         }

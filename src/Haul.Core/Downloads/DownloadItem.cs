@@ -110,6 +110,29 @@ public sealed class DownloadItem
     /// <summary>Other links to the same file, tried in turn when <see cref="Url"/> fails.</summary>
     public List<string> Mirrors { get; set; } = [];
 
+    /// <summary>Connections for this download; the setting's number when null.</summary>
+    public int? MaxConnections { get; set; }
+
+    private int? _speedLimitKBps;
+
+    /// <summary>A speed limit of its own in KB/s, on top of the overall one; none when null.</summary>
+    public int? SpeedLimitKBps
+    {
+        get => _speedLimitKBps;
+        set
+        {
+            _speedLimitKBps = value is > 0 ? value : null;
+            Limiter.BytesPerSecond = (_speedLimitKBps ?? 0) * 1024L;
+        }
+    }
+
+    /// <summary>Whether to extract it when it finishes; the setting decides when null.</summary>
+    public bool? Extract { get; set; }
+
+    /// <summary>Holds this download to <see cref="SpeedLimitKBps"/>.</summary>
+    [JsonIgnore]
+    internal BandwidthLimiter Limiter { get; } = new();
+
     /// <summary>How many times this run moved on to a mirror; it gives up once every source was tried.</summary>
     [JsonIgnore]
     public int MirrorSwitches { get; set; }

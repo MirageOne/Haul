@@ -253,6 +253,81 @@ public sealed partial class DownloadsPage : Page
 
     private void OnRowPassword(object sender, RoutedEventArgs e) => _ = AskPasswordAsync(((DownloadItemViewModel)((FrameworkElement)sender).Tag).Item);
 
+    /// <summary>Connections, a speed limit and extraction for these downloads alone.</summary>
+    private async Task DownloadSettingsAsync(List<DownloadItem> items)
+    {
+        var settings = AppServices.Settings.Current;
+        var first = items[0];
+
+        var connections = new ComboBox { Header = "Connections", MinWidth = 220 };
+        connections.Items.Add($"As in Settings ({settings.ConnectionsPerDownload})");
+        var counts = new List<int> { 1, 2, 4, 8, 16, 32 };
+        if (first.MaxConnections is { } own && !counts.Contains(own))
+        {
+            counts.Add(own);
+            counts.Sort();
+        }
+        counts.ForEach(c => connections.Items.Add(c.ToString()));
+        connections.SelectedIndex = first.MaxConnections is { } chosen ? counts.IndexOf(chosen) + 1 : 0;
+
+        var speed = new NumberBox
+        {
+            Header = "Speed limit (KB/s)",
+            PlaceholderText = "No limit of its own",
+            Minimum = 0,
+            SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact,
+            SmallChange = 100,
+            LargeChange = 1000,
+            Value = first.SpeedLimitKBps ?? double.NaN,
+            Description = settings.SpeedLimitKBps > 0
+                ? $"The overall limit of {settings.SpeedLimitKBps} KB/s still applies to everything."
+                : "Leave it empty to download as fast as the overall settings allow.",
+        };
+
+        var panel = new StackPanel { Spacing = 16, MinWidth = 360 };
+        panel.Children.Add(new TextBlock
+        {
+            Text = items.Count == 1 ? first.FileName : $"These settings apply to all {items.Count} downloads.",
+            TextWrapping = TextWrapping.Wrap,
+            Style = (Style)Application.Current.Resources["CaptionStyle"],
+        });
+        panel.Children.Add(connections);
+        panel.Children.Add(speed);
+
+        ComboBox? extract = null;
+        if (items.Any(DownloadManager.IsArchive))
+        {
+            extract = new ComboBox { Header = "Extract when finished", MinWidth = 220 };
+            extract.Items.Add($"As in Settings ({(settings.ExtractArchives ? "extract" : "don't extract")})");
+            extract.Items.Add("Extract");
+            extract.Items.Add("Don't extract");
+            extract.SelectedIndex = first.Extract switch { true => 1, false => 2, null => 0 };
+            panel.Children.Add(extract);
+        }
+
+        var dialog = new ContentDialog
+        {
+            Title = "Download settings",
+            Content = panel,
+            PrimaryButtonText = "Save",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary,
+        };
+        if (await DialogService.ShowAsync(dialog, this) != ContentDialogResult.Primary)
+        {
+            return;
+        }
+
+        int? connectionCount = connections.SelectedIndex > 0 ? counts[connections.SelectedIndex - 1] : null;
+        int? speedLimit = double.IsNaN(speed.Value) || speed.Value <= 0 ? null : (int)Math.Round(speed.Value);
+        bool? extractChoice = extract?.SelectedIndex switch { 1 => true, 2 => false, _ => null };
+        if (extract is null)
+        {
+            extractChoice = first.Extract; // not shown: keep what they had
+        }
+        Manager.SetDownloadSettings(items, connectionCount, speedLimit, extractChoice);
+    }
+
     /// <summary>Asks for other links to the same file, used when the current one fails.</summary>
     private async Task AddMirrorsAsync(DownloadItem item)
     {
@@ -500,6 +575,7 @@ public sealed partial class DownloadsPage : Page
             Add(menu, "Archive password…", "\uE8D7", () => _ = SetPasswordAsync(items));
         }
         Add(menu, "Change folder…", "\uE8DE", () => _ = ChangeFolderAsync(items));
+        Add(menu, "Download settings…", "\uE713", () => _ = DownloadSettingsAsync(items));
 
         menu.Items.Add(new MenuFlyoutSeparator());
         Add(menu, "Remove from list", "", () => _ = Manager.RemoveAsync(items, deleteFiles: false));

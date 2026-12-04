@@ -368,6 +368,7 @@ public sealed class SegmentedDownloader(HttpClient http, BandwidthLimiter limite
                 }
 
                 await limiter.WaitAsync(count, cancellationToken).ConfigureAwait(false);
+                await item.Limiter.WaitAsync(count, cancellationToken).ConfigureAwait(false);
                 await RandomAccess.WriteAsync(handle, buffer.AsMemory(0, count), segment.Position, cancellationToken).ConfigureAwait(false);
                 segment.AddDownloaded(count);
 

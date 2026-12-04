@@ -46,6 +46,9 @@ JDownloader's workflow (link grabber → queue → post-processing) and reimagin
 - **Queue.** Choose how many downloads run at once. Downloads can be paused, resumed, moved to the front of the
   queue, retried automatically with backoff, or searched and filtered.
 - **Speed limit** shared by every download, switchable from the toolbar.
+- **Per-download settings.** Right-click > Download settings… gives downloads (or a whole package) their own
+  connection count, speed limit and whether to extract when finished, on top of the overall settings. A running
+  download picks up a new connection count by restarting, keeping what it already has; a speed limit changes at once.
 - **Schedule.** Rules like "every day at 01:00, start downloads" and "at 07:00, pause downloads", or "weekdays at 08:00,
   limit speed to 500 KB/s", set up in Settings. A pause puts the queue on hold: downloads wait their turn and carry on
   by themselves at the next start, while ones you paused yourself stay paused. Haul works out where the schedule

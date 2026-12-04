@@ -278,6 +278,7 @@ public sealed partial class SettingsPage : Page
         FolderText.Text = s.DownloadDirectory;
         SubfolderToggle.IsOn = s.SubfolderPerPackage;
         ExtractToggle.IsOn = s.ExtractArchives;
+        VerifyToggle.IsOn = s.VerifyChecksums;
         DeleteArchiveToggle.IsOn = s.DeleteArchiveAfterExtract;
         ConcurrentBox.Value = s.MaxConcurrentDownloads;
         ConnectionsBox.Value = s.ConnectionsPerDownload;
@@ -306,6 +307,7 @@ public sealed partial class SettingsPage : Page
         {
             s.SubfolderPerPackage = SubfolderToggle.IsOn;
             s.ExtractArchives = ExtractToggle.IsOn;
+            s.VerifyChecksums = VerifyToggle.IsOn;
             s.DeleteArchiveAfterExtract = DeleteArchiveToggle.IsOn;
             s.MonitorClipboard = ClipboardToggle.IsOn;
             s.ResumeOnStartup = ResumeToggle.IsOn;

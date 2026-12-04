@@ -52,6 +52,10 @@ public sealed partial class DownloadItemViewModel : ObservableObject
     [ObservableProperty]
     public partial bool NeedsPassword { get; set; }
 
+    /// <summary>Finished, but doesn't match its checksum.</summary>
+    [ObservableProperty]
+    public partial bool IsDamaged { get; set; }
+
     /// <summary>Shown inside a package, indented under its header.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Indent))]
@@ -97,12 +101,16 @@ public sealed partial class DownloadItemViewModel : ObservableObject
 
         var extraction = status == DownloadStatus.Completed ? item.Extraction : ExtractState.None;
         var extracting = extraction == ExtractState.Extracting;
+        var verification = status == DownloadStatus.Completed ? item.Verification : VerifyState.None;
+        var checking = verification == VerifyState.Checking;
+        var damaged = verification == VerifyState.Failed;
 
         IsCompleted = status == DownloadStatus.Completed;
-        ShowProgress = !IsCompleted || extracting;
+        ShowProgress = !IsCompleted || extracting || checking;
+        IsDamaged = damaged;
         NeedsPassword = extraction == ExtractState.NeedsPassword;
         IsPaused = status is DownloadStatus.Paused or DownloadStatus.Queued;
-        IsError = status == DownloadStatus.Failed;
+        IsError = status == DownloadStatus.Failed || damaged;
         IsIndeterminate = status is DownloadStatus.Connecting or DownloadStatus.Verifying or DownloadStatus.Extracting
             || (status == DownloadStatus.Downloading && progress is null);
         Percent = (progress ?? 0) * 100;
@@ -110,6 +118,11 @@ public sealed partial class DownloadItemViewModel : ObservableObject
         {
             IsIndeterminate = item.ExtractProgress <= 0;
             Percent = item.ExtractProgress * 100;
+        }
+        if (checking)
+        {
+            IsIndeterminate = item.VerifyProgress <= 0;
+            Percent = item.VerifyProgress * 100;
         }
         CanPause = status is DownloadStatus.Queued or DownloadStatus.Connecting or DownloadStatus.Downloading;
         CanResume = status is DownloadStatus.Paused or DownloadStatus.Failed;
@@ -128,6 +141,8 @@ public sealed partial class DownloadItemViewModel : ObservableObject
             DownloadStatus.Paused => "Paused",
             DownloadStatus.Verifying => "Checking file…",
             DownloadStatus.Extracting => "Extracting…",
+            DownloadStatus.Completed when checking => item.VerifyProgress > 0 ? $"Checking {item.VerifyProgress:P0}" : "Checking file…",
+            DownloadStatus.Completed when damaged => "Damaged",
             DownloadStatus.Completed => extraction switch
             {
                 ExtractState.Waiting => "Waiting for parts",
@@ -145,13 +160,16 @@ public sealed partial class DownloadItemViewModel : ObservableObject
             ? $" · {item.ActiveConnections} connections" : "";
         Detail = status == DownloadStatus.Failed && item.Error is not null
             ? item.Error
+            : damaged && item.VerifyMessage is not null
+                ? item.VerifyMessage
             : extraction is ExtractState.Waiting or ExtractState.NeedsPassword or ExtractState.Failed && item.ExtractMessage is not null
                 ? item.ExtractMessage!
             : extraction == ExtractState.Extracted && item.ExtractedTo is not null
                 ? "Extracted to " + Path.GetFileName(item.ExtractedTo)
-            : IsChild || string.IsNullOrEmpty(item.Package) || item.Package == Path.GetFileNameWithoutExtension(item.FileName)
+            : (IsChild || string.IsNullOrEmpty(item.Package) || item.Package == Path.GetFileNameWithoutExtension(item.FileName)
                 ? Host + connections
-                : $"{item.Package} · {Host}{connections}";
+                : $"{item.Package} · {Host}{connections}")
+              + (verification == VerifyState.Passed && item.VerifyMessage is not null ? " · ✓ " + item.VerifyMessage : "");
     }
 
     public static string GlyphFor(string fileName)

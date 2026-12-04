@@ -369,7 +369,19 @@ public sealed partial class DownloadsPage : Page
         {
             Add(menu, archive.Extraction == ExtractState.Extracted ? "Extract again" : "Extract", "\uE7B8", () => Manager.Extract(archive));
         }
-        if (items.Any(i => i.Status is DownloadStatus.Paused or DownloadStatus.Failed))
+        var damaged = items.Where(i => i.Verification == VerifyState.Failed && !i.IsActive).ToList();
+        if (damaged.Count > 0)
+        {
+            Add(menu, "Download again", "", () => damaged.ForEach(Manager.DownloadAgain));
+        }
+        var checkable = items.Where(i => i.Status == DownloadStatus.Completed && i.Verification != VerifyState.Checking
+            && File.Exists(i.FullPath) && Manager.HasChecksum(i)).ToList();
+        if (checkable.Count > 0)
+        {
+            Add(menu, checkable.Count == 1 ? "Check file" : "Check files", "", () => checkable.ForEach(i => Manager.CheckAgain(i)));
+        }
+        // A file that failed its checksum would only fail again on resume: it needs Download again.
+        if (items.Any(i => i.Status is DownloadStatus.Paused || (i.Status == DownloadStatus.Failed && i.Verification != VerifyState.Failed)))
         {
             Add(menu, "Resume", "", () => items.ForEach(Manager.Start));
         }

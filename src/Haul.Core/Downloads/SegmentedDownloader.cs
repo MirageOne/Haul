@@ -385,22 +385,25 @@ public sealed class SegmentedDownloader(HttpClient http, BandwidthLimiter limite
 
     private static async Task VerifyHashAsync(DownloadItem item, CancellationToken cancellationToken)
     {
-        var parts = item.ExpectedHash!.Split(':', 2);
-        var (algorithm, expected) = parts.Length == 2 ? (parts[0].ToLowerInvariant(), parts[1]) : ("sha256", parts[0]);
+        var (algorithm, expected) = Checksums.FileHash.Split(item.ExpectedHash!);
+        var name = Checksums.ChecksumFile.Display(algorithm);
+        var progress = new Progress(p => item.VerifyProgress = p);
+        var actual = await Checksums.FileHash.ComputeAsync(item.PartPath, algorithm, progress, cancellationToken).ConfigureAwait(false);
 
-        await using var stream = new FileStream(item.PartPath, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20, useAsync: true);
-        byte[] hash = algorithm switch
+        if (!string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase))
         {
-            "md5" => await MD5.HashDataAsync(stream, cancellationToken).ConfigureAwait(false),
-            "sha1" => await SHA1.HashDataAsync(stream, cancellationToken).ConfigureAwait(false),
-            "sha512" => await SHA512.HashDataAsync(stream, cancellationToken).ConfigureAwait(false),
-            _ => await SHA256.HashDataAsync(stream, cancellationToken).ConfigureAwait(false),
-        };
-
-        if (!string.Equals(Convert.ToHexString(hash), expected.Trim(), StringComparison.OrdinalIgnoreCase))
-        {
-            throw new PermanentDownloadException($"The file's {algorithm.ToUpperInvariant()} checksum does not match. It may be damaged.");
+            item.Verification = VerifyState.Failed;
+            item.VerifyMessage = $"The file's {name} checksum doesn't match the site's. It may be damaged.";
+            throw new PermanentDownloadException(item.VerifyMessage);
         }
+
+        item.Verification = VerifyState.Passed;
+        item.VerifyMessage = $"{name} matches the site's checksum";
+    }
+
+    private sealed class Progress(Action<double> report) : IProgress<double>
+    {
+        public void Report(double value) => report(value);
     }
 
     internal static bool IsTransient(Exception ex) => ex switch

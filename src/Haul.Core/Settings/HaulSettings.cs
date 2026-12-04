@@ -42,6 +42,9 @@ public sealed class HaulSettings
     /// <summary>Stop Windows from going to sleep on its own while downloads run.</summary>
     public bool KeepAwake { get; set; } = true;
 
+    /// <summary>Check downloads against checksum files (.sfv, .md5, .sha256, SHA256SUMS…) downloaded with them.</summary>
+    public bool VerifyChecksums { get; set; } = true;
+
     public bool ExtractArchives { get; set; }
 
     public bool DeleteArchiveAfterExtract { get; set; }

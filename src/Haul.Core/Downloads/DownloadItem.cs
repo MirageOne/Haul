@@ -32,6 +32,20 @@ public enum ExtractState
     Failed,
 }
 
+/// <summary>Whether a finished download was checked against a checksum.</summary>
+public enum VerifyState
+{
+    /// <summary>No checksum known for it (yet).</summary>
+    None,
+
+    Checking,
+
+    Passed,
+
+    /// <summary>The file doesn't match its checksum: it's probably damaged.</summary>
+    Failed,
+}
+
 public sealed class DownloadSegment
 {
     private long _downloaded;
@@ -110,6 +124,16 @@ public sealed class DownloadItem
 
     /// <summary>The extracted file or folder.</summary>
     public string? ExtractedTo { get; set; }
+
+    /// <summary>Whether the finished file matched its checksum (from the site or a checksum file).</summary>
+    public VerifyState Verification { get; set; }
+
+    /// <summary>What it was checked against, or why it failed.</summary>
+    public string? VerifyMessage { get; set; }
+
+    /// <summary>0..1 while <see cref="Verification"/> is <see cref="VerifyState.Checking"/>.</summary>
+    [JsonIgnore]
+    public double VerifyProgress { get; internal set; }
 
     /// <summary>0..1 while <see cref="Extraction"/> is <see cref="ExtractState.Extracting"/>.</summary>
     [JsonIgnore]

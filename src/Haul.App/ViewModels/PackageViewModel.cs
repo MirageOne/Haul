@@ -75,6 +75,8 @@ public sealed partial class PackageViewModel(string key) : ObservableObject
         var failed = items.Count(i => i.Status == DownloadStatus.Failed);
         var extracting = items.Where(i => i.Status == DownloadStatus.Completed && i.Extraction == ExtractState.Extracting).ToList();
         var needsPassword = items.Any(i => i.Status == DownloadStatus.Completed && i.Extraction == ExtractState.NeedsPassword);
+        var checking = items.Where(i => i.Status == DownloadStatus.Completed && i.Verification == VerifyState.Checking).ToList();
+        var damaged = items.Count(i => i.Status == DownloadStatus.Completed && i.Verification == VerifyState.Failed);
 
         long total = 0, received = 0;
         var sizeKnown = true;
@@ -105,11 +107,17 @@ public sealed partial class PackageViewModel(string key) : ObservableObject
         NeedsPassword = needsPassword;
         CanPause = active + queued > 0;
         CanResume = paused + failed > 0;
-        ShowProgress = !allDone || extracting.Count > 0;
+        ShowProgress = !allDone || extracting.Count > 0 || checking.Count > 0;
         IsPaused = active == 0 && (paused > 0 || queued > 0) && extracting.Count == 0;
-        IsError = active == 0 && failed > 0;
+        IsError = active == 0 && (failed > 0 || damaged > 0);
 
-        if (extracting.Count > 0 && allDone)
+        if (checking.Count > 0 && allDone && extracting.Count == 0)
+        {
+            var p = checking.Max(i => i.VerifyProgress);
+            IsIndeterminate = p <= 0;
+            Percent = p * 100;
+        }
+        else if (extracting.Count > 0 && allDone)
         {
             var p = extracting.Max(i => i.ExtractProgress);
             IsIndeterminate = p <= 0;
@@ -135,6 +143,8 @@ public sealed partial class PackageViewModel(string key) : ObservableObject
                 ? $"{FileNames.FormatDuration(TimeSpan.FromSeconds((total - received) / speed))} left"
                 : "Downloading")
             : extracting.Count > 0 ? (extracting.Max(i => i.ExtractProgress) is var e and > 0 ? $"Extracting {e:P0}" : "Extracting…")
+            : checking.Count > 0 ? "Checking files…"
+            : damaged > 0 ? (damaged == 1 ? "1 damaged" : $"{damaged} damaged")
             : needsPassword ? "Needs password"
             : failed > 0 ? $"{failed} failed"
             : queued > 0 ? "Waiting"

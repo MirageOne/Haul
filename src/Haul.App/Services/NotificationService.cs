@@ -61,6 +61,15 @@ public static class NotificationService
         };
 
         // A password prompt is worth a notification even when finished downloads are not.
+        AppServices.Downloads.ChecksumFailed += (_, item) =>
+        {
+            Show(new AppNotificationBuilder()
+                .AddArgument("path", item.FullPath)
+                .AddText("Damaged download")
+                .AddText(item.FileName)
+                .AddText((item.VerifyMessage ?? "") + " Right-click it in Haul and choose Download again."));
+        };
+
         AppServices.Downloads.ExtractionFailed += (_, item) =>
         {
             var needsPassword = item.Extraction == ExtractState.NeedsPassword;

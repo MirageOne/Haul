@@ -66,6 +66,11 @@ public sealed class DownloadStore(string path)
         AddedAt = item.AddedAt,
         CompletedAt = item.CompletedAt,
         ExpectedHash = item.ExpectedHash,
+        Extraction = item.Extraction,
+        ExtractMessage = item.ExtractMessage,
+        ExtractedTo = item.ExtractedTo,
+        Verification = item.Verification,
+        VerifyMessage = item.VerifyMessage,
         Segments = [.. item.SnapshotSegments().Select(s => new DownloadSegment { Start = s.Start, End = s.End, Downloaded = s.Downloaded })],
     };
 }

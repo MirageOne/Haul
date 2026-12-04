@@ -1,5 +1,6 @@
 using System.Net;
 using Haul.Core.Archives;
+using Haul.Core.Checksums;
 using Haul.Core.Settings;
 using Haul.Core.Util;
 
@@ -90,6 +91,7 @@ public sealed class DownloadManager : IAsyncDisposable
     public void Load()
     {
         var resume = _settings().ResumeOnStartup;
+        var recheck = new List<DownloadItem>();
         lock (_gate)
         {
             foreach (var item in _store.Load())
@@ -109,11 +111,20 @@ public sealed class DownloadManager : IAsyncDisposable
                 {
                     item.Extraction = ExtractState.Waiting; // interrupted: start over
                 }
+                if (item.Verification == VerifyState.Checking)
+                {
+                    item.Verification = VerifyState.None; // interrupted: checked again below
+                    recheck.Add(item);
+                }
                 _items.Add(item);
             }
         }
 
         Pump();
+        foreach (var item in recheck)
+        {
+            CheckAgain(item);
+        }
         ResumeWaitingExtractions();
     }
 
@@ -240,6 +251,8 @@ public sealed class DownloadManager : IAsyncDisposable
                 item.Status = DownloadStatus.Queued;
                 item.Error = null;
                 item.Attempts = 0;
+                item.Verification = VerifyState.None;
+                item.VerifyMessage = null;
             }
         }
 
@@ -624,11 +637,7 @@ public sealed class DownloadManager : IAsyncDisposable
             item.CompletedAt = DateTimeOffset.Now;
             item.BytesPerSecond = 0;
             Completed?.Invoke(this, item);
-
-            if (settings.ExtractArchives)
-            {
-                Extract(item);
-            }
+            AfterDownload(item);
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
         {
@@ -715,6 +724,240 @@ public sealed class DownloadManager : IAsyncDisposable
         Pump();
     }
 
+    /// <summary>Raised on a worker thread when a finished download doesn't match its checksum.</summary>
+    public event EventHandler<DownloadItem>? ChecksumFailed;
+
+    /// <summary>
+    /// After a download: a checksum file checks the downloads it lists; any other file is checked against a
+    /// checksum file next to it, if there is one, and then extracted.
+    /// </summary>
+    private void AfterDownload(DownloadItem item)
+    {
+        var settings = _settings();
+        if (settings.VerifyChecksums && ChecksumFile.IsChecksumFile(item.FileName))
+        {
+            CheckListedIn(item);
+        }
+
+        if (settings.VerifyChecksums && item.Verification == VerifyState.None && FindChecksum(item) is { } found)
+        {
+            _ = VerifyAsync(item, found.Expected, found.Source);
+            return; // extracts once the check passes
+        }
+
+        if (settings.ExtractArchives)
+        {
+            Extract(item);
+        }
+    }
+
+    /// <summary>The checksum for a finished download from a checksum file in its folder that is in the list.</summary>
+    private (string Expected, string Source)? FindChecksum(DownloadItem item)
+    {
+        List<DownloadItem> files;
+        lock (_gate)
+        {
+            files = [.. _items.Where(i => i.Status == DownloadStatus.Completed && i != item
+                && ChecksumFile.IsChecksumFile(i.FileName)
+                && string.Equals(i.Directory, item.Directory, StringComparison.OrdinalIgnoreCase))];
+        }
+
+        foreach (var file in files)
+        {
+            foreach (var entry in ReadChecksums(file))
+            {
+                if (string.Equals(entry.FileName, item.FileName, StringComparison.OrdinalIgnoreCase))
+                {
+                    return (entry.Expected, file.FileName);
+                }
+            }
+        }
+        return null;
+    }
+
+    /// <summary>A checksum file finished: check the finished downloads it lists that weren't checked yet.</summary>
+    private void CheckListedIn(DownloadItem checksumFile)
+    {
+        var entries = ReadChecksums(checksumFile);
+        if (entries.Count == 0)
+        {
+            return;
+        }
+
+        List<(DownloadItem Item, ChecksumEntry Entry)> toCheck = [];
+        lock (_gate)
+        {
+            foreach (var item in _items)
+            {
+                if (item == checksumFile || item.Status != DownloadStatus.Completed || item.Verification != VerifyState.None
+                    || !string.Equals(item.Directory, checksumFile.Directory, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+                if (entries.FirstOrDefault(e => string.Equals(e.FileName, item.FileName, StringComparison.OrdinalIgnoreCase)) is { } entry
+                    && File.Exists(item.FullPath))
+                {
+                    toCheck.Add((item, entry));
+                }
+            }
+        }
+
+        foreach (var (item, entry) in toCheck)
+        {
+            _ = VerifyAsync(item, entry.Expected, checksumFile.FileName);
+        }
+    }
+
+    private static IReadOnlyList<ChecksumEntry> ReadChecksums(DownloadItem file)
+    {
+        try
+        {
+            return File.Exists(file.FullPath) ? ChecksumFile.Read(file.FullPath) : [];
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return [];
+        }
+    }
+
+    /// <summary>
+    /// Checks a finished download against the site's checksum or a checksum file in the list.
+    /// Returns false when no checksum is known for it.
+    /// </summary>
+    public bool CheckAgain(DownloadItem item)
+    {
+        if (item.Status != DownloadStatus.Completed || !File.Exists(item.FullPath))
+        {
+            return false;
+        }
+
+        if (!string.IsNullOrWhiteSpace(item.ExpectedHash))
+        {
+            _ = VerifyAsync(item, item.ExpectedHash, null);
+            return true;
+        }
+
+        if (FindChecksum(item) is { } found)
+        {
+            _ = VerifyAsync(item, found.Expected, found.Source);
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>Whether a checksum is known for a finished download.</summary>
+    public bool HasChecksum(DownloadItem item) => !string.IsNullOrWhiteSpace(item.ExpectedHash) || FindChecksum(item) is not null;
+
+    private readonly SemaphoreSlim _verifyGate = new(1, 1);
+
+    /// <summary>Hashes the file (one at a time), records the result, and then extracts it if it passed.</summary>
+    private async Task VerifyAsync(DownloadItem item, string expected, string? source)
+    {
+        lock (_gate)
+        {
+            if (item.Verification == VerifyState.Checking)
+            {
+                return;
+            }
+            item.Verification = VerifyState.Checking;
+            item.VerifyMessage = null;
+            item.VerifyProgress = 0;
+        }
+        MarkChanged();
+
+        var (algorithm, hash) = FileHash.Split(expected);
+        var name = ChecksumFile.Display(algorithm);
+        var against = source is null ? "the site's checksum" : source;
+        try
+        {
+            await _verifyGate.WaitAsync(_shutdown.Token).ConfigureAwait(false);
+            try
+            {
+                var progress = new SyncProgress(p => item.VerifyProgress = p);
+                var actual = await Task.Run(() => FileHash.ComputeAsync(item.FullPath, algorithm, progress, _shutdown.Token)).ConfigureAwait(false);
+                if (string.Equals(actual, hash, StringComparison.OrdinalIgnoreCase))
+                {
+                    item.Verification = VerifyState.Passed;
+                    item.VerifyMessage = $"{name} matches {against}";
+                }
+                else
+                {
+                    item.Verification = VerifyState.Failed;
+                    item.VerifyMessage = (source is null
+                        ? $"Doesn't match the site's {name} checksum."
+                        : $"Doesn't match its {name} checksum in {source}.") + " The file may be damaged.";
+                }
+            }
+            finally
+            {
+                _verifyGate.Release();
+            }
+        }
+        catch (OperationCanceledException) when (_shutdown.IsCancellationRequested)
+        {
+            item.Verification = VerifyState.Checking; // checked again on the next start
+            return;
+        }
+        catch (FileNotFoundException)
+        {
+            item.Verification = VerifyState.None; // gone (deleted, or extracted and removed)
+            item.VerifyMessage = null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            item.Verification = VerifyState.None;
+            item.VerifyMessage = "Couldn't check the file: " + ex.Message;
+        }
+        finally
+        {
+            MarkChanged();
+        }
+
+        if (item.Verification == VerifyState.Failed)
+        {
+            ChecksumFailed?.Invoke(this, item);
+            if (IsArchive(item))
+            {
+                Extract(item); // marks the set as blocked
+            }
+        }
+        else if (item.Verification == VerifyState.Passed && _settings().ExtractArchives && IsArchive(item)
+            && item.Extraction is ExtractState.None or ExtractState.Waiting)
+        {
+            Extract(item);
+        }
+    }
+
+    /// <summary>Deletes the finished (damaged) file and downloads it again from the start.</summary>
+    public void DownloadAgain(DownloadItem item)
+    {
+        lock (_gate)
+        {
+            if (item.IsActive || item.Status == DownloadStatus.Queued || item.Verification == VerifyState.Checking || !_items.Contains(item))
+            {
+                return;
+            }
+
+            if (item.Status == DownloadStatus.Completed)
+            {
+                TryDelete(item.FullPath);
+            }
+            TryDelete(item.PartPath);
+            item.ResetProgress();
+            item.Status = DownloadStatus.Queued;
+            item.Error = null;
+            item.Attempts = 0;
+            item.CompletedAt = null;
+            item.Verification = VerifyState.None;
+            item.VerifyMessage = null;
+            item.Extraction = ExtractState.None;
+            item.ExtractMessage = null;
+        }
+
+        MarkChanged();
+        Pump();
+    }
+
     /// <summary>Whether the item is an archive (or a part of one) that Haul can extract.</summary>
     public static bool IsArchive(DownloadItem item) => ArchiveNames.Parse(item.FileName) is not null;
 
@@ -742,7 +985,19 @@ public sealed class DownloadManager : IAsyncDisposable
                 return;
             }
 
-            var pending = set.Count(i => i.Status != DownloadStatus.Completed);
+            if (set.FirstOrDefault(i => i.Verification == VerifyState.Failed) is { } damaged)
+            {
+                foreach (var part in set.Where(i => i.Status == DownloadStatus.Completed))
+                {
+                    part.Extraction = ExtractState.Failed;
+                    part.ExtractMessage = $"{damaged.FileName} doesn't match its checksum. Download it again first.";
+                }
+                MarkChanged();
+                return;
+            }
+
+            // A part still being checked extracts the set when its check passes.
+            var pending = set.Count(i => i.Status != DownloadStatus.Completed || i.Verification == VerifyState.Checking);
             if (pending > 0)
             {
                 foreach (var part in set.Where(i => i.Status == DownloadStatus.Completed))
@@ -915,7 +1170,7 @@ public sealed class DownloadManager : IAsyncDisposable
             lock (_gate)
             {
                 return _retriesPending > 0 || _extracting.Count > 0
-                    || _items.Any(i => i.Status == DownloadStatus.Queued || i.IsActive);
+                    || _items.Any(i => i.Status == DownloadStatus.Queued || i.IsActive || i.Verification == VerifyState.Checking);
             }
         }
     }

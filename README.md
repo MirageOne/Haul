@@ -48,7 +48,12 @@ JDownloader's workflow (link grabber → queue → post-processing) and reimagin
   that worked first; if none fits, Haul asks for one, and remembers it (encrypted for your Windows account) once it works.
   One file or folder lands directly in the download folder instead of in an extra folder; an archive that only wraps
   another one (a `.tar` inside a `.gz`) is unpacked all the way. Entry names can't write outside the output folder, and
-  links inside archives are skipped. Checksum verification after download is optional.
+  links inside archives are skipped.
+- **Checksum files.** When a `.sfv`, `.md5`, `.sha1`, `.sha256`, `.sha512` or `SHA256SUMS`-style file comes with your
+  downloads, every file it lists is checked after it finishes (or right away, if the checksum file arrives last), and
+  before it's extracted. A file that doesn't match shows as Damaged, isn't extracted, and gets a notification;
+  right-click it and choose Download again. Checksums a site publishes (like GitHub's) are checked the same way, and
+  "Check file" checks again later. Can be turned off in Settings.
 - **Runs in the notification area.** Closing the window keeps downloads going; the tray icon shows live speed in its tooltip,
   reopens Haul on click, and its menu offers paste links, start / pause all, a speed limit and Exit.
 - **Windows 11 native.** Mica, Fluent controls, light and dark themes, toast notifications with Open / Show in
@@ -82,7 +87,7 @@ Make a portable single-file `Haul.exe` (in `artifacts\`):
 
 | Path | What's there |
 | --- | --- |
-| `src/Haul.Core` | UI-free engine: `SegmentedDownloader`, `DownloadManager` (queue, retries, persistence, extraction), `FastConnect`, `LinkExtractor`, `LinkProbe`, `Archives/` (`ArchiveExtractor`, `ArchiveNames`, `PasswordStore`), `Plugins/` (`ILinkPlugin`, `IPagePlugin`, built-ins), `Accounts/`, settings |
+| `src/Haul.Core` | UI-free engine: `SegmentedDownloader`, `DownloadManager` (queue, retries, persistence, extraction), `FastConnect`, `LinkExtractor`, `LinkProbe`, `Archives/` (`ArchiveExtractor`, `ArchiveNames`, `PasswordStore`), `Checksums/` (`ChecksumFile`, `FileHash`), `Plugins/` (`ILinkPlugin`, `IPagePlugin`, built-ins), `Accounts/`, settings |
 | `src/Haul.App` | WinUI 3 app: Downloads, Link grabber and Settings pages, view models, clipboard and notification services |
 | `tests/Haul.Core.Tests` | Engine tests against an in-memory HTTP server that can drop connections, refuse ranges and limit connections |
 | `tools/make-icon.ps1` | Regenerates the app icon |

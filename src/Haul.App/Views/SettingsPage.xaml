@@ -71,6 +71,22 @@
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
+                    <FontIcon Glyph="&#xEA18;" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="Check downloads against checksum files" />
+                        <TextBlock Text="When a .sfv, .md5, .sha256 or SHA256SUMS file is downloaded with them, finished files are checked for damage before they're extracted." Style="{StaticResource CaptionStyle}" />
+                    </StackPanel>
+                    <ToggleSwitch Grid.Column="2" x:Name="VerifyToggle" OnContent="" OffContent="" MinWidth="0" Toggled="OnToggled" />
+                </Grid>
+            </Border>
+
+            <Border Style="{StaticResource CardStyle}">
+                <Grid Style="{StaticResource RowGrid}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
                     <FontIcon Glyph="&#xE74D;" />
                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
                         <TextBlock Text="Delete archives after extracting" />

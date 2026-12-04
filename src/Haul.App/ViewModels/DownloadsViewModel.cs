@@ -104,7 +104,8 @@ public sealed partial class DownloadsViewModel : ObservableObject
     {
         foreach (var row in _rows.Values)
         {
-            if (row.Item.IsActive || row.Status == DownloadStatus.Queued || row.Item.Extraction == ExtractState.Extracting)
+            if (row.Item.IsActive || row.Status == DownloadStatus.Queued || row.Item.Extraction == ExtractState.Extracting
+                || row.Item.Verification == VerifyState.Checking)
             {
                 row.Refresh();
             }

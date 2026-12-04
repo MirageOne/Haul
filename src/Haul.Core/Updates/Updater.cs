@@ -42,6 +42,12 @@ public sealed partial class Updater(HttpClient http, string repository = Updater
 
     public string ReleasesPage => $"https://github.com/{repository}/releases";
 
+    /// <summary>
+    /// How long a download may go without receiving anything before it's given up on. HttpClient's own timeout
+    /// stops at the headers, so a connection that dies silently would otherwise leave the download hanging.
+    /// </summary>
+    public TimeSpan StallTimeout { get; init; } = TimeSpan.FromSeconds(60);
+
     public async Task<UpdateCheckResult> CheckAsync(Version current, CancellationToken cancellationToken = default)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, $"https://api.github.com/repos/{repository}/releases/latest");
@@ -125,17 +131,21 @@ public sealed partial class Updater(HttpClient http, string repository = Updater
         Directory.CreateDirectory(directory);
         var target = Path.Combine(directory, Path.GetFileName(update.Asset.Name));
         var partial = target + ".download";
-        using (var response = await GetAssetAsync(update.Asset.ApiUrl, cancellationToken).ConfigureAwait(false))
+        using var stall = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        try
         {
+            stall.CancelAfter(StallTimeout);
+            using var response = await GetAssetAsync(update.Asset.ApiUrl, stall.Token).ConfigureAwait(false);
             var total = response.Content.Headers.ContentLength ?? update.Asset.Size;
-            await using var source = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+            await using var source = await response.Content.ReadAsStreamAsync(stall.Token).ConfigureAwait(false);
             await using var file = File.Create(partial);
             using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             var buffer = new byte[81920];
             long received = 0;
             int read;
-            while ((read = await source.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
+            while ((read = await source.ReadAsync(buffer, stall.Token).ConfigureAwait(false)) > 0)
             {
+                stall.CancelAfter(StallTimeout);
                 await file.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
                 hash.AppendData(buffer, 0, read);
                 received += read;
@@ -148,10 +158,17 @@ public sealed partial class Updater(HttpClient http, string repository = Updater
             var actual = Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
             if (actual != expected)
             {
-                file.Close();
-                File.Delete(partial);
                 throw new InvalidDataException("The downloaded update doesn't match its checksum, so it isn't installed.");
             }
+        }
+        catch (Exception ex)
+        {
+            TryDelete(partial);
+            if (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested)
+            {
+                throw new HttpRequestException("The download of the update stopped: nothing arrived for a while. Try again later.", ex);
+            }
+            throw;
         }
 
         File.Move(partial, target, overwrite: true);
@@ -194,6 +211,17 @@ public sealed partial class Updater(HttpClient http, string repository = Updater
         {
             File.Move(old, currentExe);
             throw;
+        }
+    }
+
+    private static void TryDelete(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
         }
     }
 

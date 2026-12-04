@@ -162,6 +162,34 @@ public sealed class UpdateTests : IDisposable
     }
 
     [Fact]
+    public async Task A_download_that_stops_arriving_is_given_up_on()
+    {
+        var server = new Server { Latest = Release("v1.2.0", Asset(2, "Haul-1.2.0-x64.exe", NewExe)) };
+        var updater = new Updater(new HttpClient(server.Handler), architecture: "x64") { StallTimeout = TimeSpan.FromMilliseconds(300) };
+        var update = (await updater.CheckAsync(new Version(1, 0, 0))).Update!;
+
+        // A few bytes, then the connection goes quiet without closing.
+        var stalling = new Updater(new HttpClient(new RouteHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StreamContent(new StallingStream(NewExe[..5])),
+        })), architecture: "x64") { StallTimeout = TimeSpan.FromMilliseconds(300) };
+        var dir = Path.Combine(_dir.Path, "stalled");
+        var started = DateTime.UtcNow;
+        var error = await Assert.ThrowsAsync<HttpRequestException>(() => stalling.DownloadAsync(update, dir));
+        Assert.Contains("stopped", error.Message);
+        Assert.True(DateTime.UtcNow - started < TimeSpan.FromSeconds(10));
+        Assert.Empty(Directory.GetFiles(dir));
+
+        // Cancelling is still cancelling, not a stall.
+        using var cancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
+        var slow = new Updater(new HttpClient(new RouteHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StreamContent(new StallingStream(NewExe[..5])),
+        })), architecture: "x64") { StallTimeout = TimeSpan.FromSeconds(30) };
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => slow.DownloadAsync(update, dir, cancellationToken: cancel.Token));
+    }
+
+    [Fact]
     public async Task A_checksum_file_works_and_no_checksum_means_no_install()
     {
         var server = new Server
@@ -234,6 +262,38 @@ public sealed class UpdateTests : IDisposable
         Updater.CleanUp(exe);
         Assert.False(File.Exists(exe + ".old"));
     }
+}
+
+/// <summary>Gives its bytes, then waits forever for more (until cancelled), like a connection that died quietly.</summary>
+file sealed class StallingStream(byte[] first) : Stream
+{
+    private bool _sent;
+
+    public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+    {
+        if (!_sent)
+        {
+            _sent = true;
+            first.CopyTo(buffer);
+            return first.Length;
+        }
+        await Task.Delay(Timeout.Infinite, cancellationToken);
+        return 0;
+    }
+
+    public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+        ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+
+    public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    public override bool CanRead => true;
+    public override bool CanSeek => false;
+    public override bool CanWrite => false;
+    public override long Length => throw new NotSupportedException();
+    public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+    public override void Flush() { }
+    public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+    public override void SetLength(long value) => throw new NotSupportedException();
+    public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
 }
 
 /// <summary>Collects progress reports as they happen (Progress&lt;T&gt; would post them later).</summary>

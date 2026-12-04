@@ -70,6 +70,12 @@ public static class NotificationService
                 .AddText((item.VerifyMessage ?? "") + " Right-click it in Haul and choose Download again."));
         };
 
+        AppServices.Scripts.ScriptFailed += (_, message) =>
+            Show(new AppNotificationBuilder()
+                .AddText("Couldn't run a script")
+                .AddText(message)
+                .AddText("Check the script in Settings > Event scripts."));
+
         AppServices.Downloads.ExtractionFailed += (_, item) =>
         {
             var needsPassword = item.Extraction == ExtractState.NeedsPassword;

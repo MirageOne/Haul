@@ -50,6 +50,27 @@ public sealed class DownloadManager : IAsyncDisposable
     private volatile bool _dirty;
 
     private readonly HashSet<string> _extracting = [];
+
+    /// <summary>Finished downloads whose checks and extraction are still being set going.</summary>
+    private readonly Dictionary<Guid, int> _settling = [];
+
+    /// <summary>Marks a finished download as still being worked on; each step holds and releases it (under _gate).</summary>
+    private void Hold(Guid id) => _settling[id] = _settling.GetValueOrDefault(id) + 1;
+
+    private void Release(Guid id)
+    {
+        if (_settling.TryGetValue(id, out var count))
+        {
+            if (count <= 1)
+            {
+                _settling.Remove(id);
+            }
+            else
+            {
+                _settling[id] = count - 1;
+            }
+        }
+    }
     private readonly SemaphoreSlim _extractGate = new(1, 1);
 
     public DownloadManager(HttpClient http, DownloadStore store, Func<HaulSettings> settings, PasswordStore? passwords = null,
@@ -724,6 +745,10 @@ public sealed class DownloadManager : IAsyncDisposable
             item.Attempts++;
             await _downloader.RunAsync(item, options, cts.Token).ConfigureAwait(false);
 
+            lock (_gate)
+            {
+                Hold(item.Id);
+            }
             item.Status = DownloadStatus.Completed;
             item.CompletedAt = DateTimeOffset.Now;
             item.MirrorSwitches = 0;
@@ -732,8 +757,18 @@ public sealed class DownloadManager : IAsyncDisposable
             {
                 History.Add(item);
             }
-            Completed?.Invoke(this, item);
-            AfterDownload(item);
+            try
+            {
+                Completed?.Invoke(this, item);
+                AfterDownload(item);
+            }
+            finally
+            {
+                lock (_gate)
+                {
+                    Release(item.Id);
+                }
+            }
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
         {
@@ -858,6 +893,19 @@ public sealed class DownloadManager : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Whether a download is done with everything: downloaded, checked against its checksum and, if it is to be
+    /// extracted, extracted (or failed to). False while any of that is still going on.
+    /// </summary>
+    public bool IsSettled(DownloadItem item)
+    {
+        lock (_gate)
+        {
+            return item.Status == DownloadStatus.Completed && !_settling.ContainsKey(item.Id)
+                && item.Verification != VerifyState.Checking && item.Extraction != ExtractState.Extracting;
+        }
+    }
+
     /// <summary>Whether a finished archive is extracted: its own choice, or the setting.</summary>
     private bool ShouldExtract(DownloadItem item) => item.Extract ?? _settings().ExtractArchives;
 
@@ -972,9 +1020,25 @@ public sealed class DownloadManager : IAsyncDisposable
             item.Verification = VerifyState.Checking;
             item.VerifyMessage = null;
             item.VerifyProgress = 0;
+            Hold(item.Id);
         }
         MarkChanged();
+        try
+        {
+            await CheckAsync(item, expected, source).ConfigureAwait(false);
+        }
+        finally
+        {
+            lock (_gate)
+            {
+                Release(item.Id);
+            }
+            MarkChanged();
+        }
+    }
 
+    private async Task CheckAsync(DownloadItem item, string expected, string? source)
+    {
         var (algorithm, hash) = FileHash.Split(expected);
         var name = ChecksumFile.Display(algorithm);
         var against = source is null ? "the site's checksum" : source;
@@ -1203,6 +1267,7 @@ public sealed class DownloadManager : IAsyncDisposable
                 part.Extraction = ExtractState.Extracting;
                 part.ExtractMessage = null;
                 part.ExtractProgress = 0;
+                Hold(part.Id); // until its Extracted / ExtractionFailed event is out
             }
         }
 
@@ -1305,6 +1370,10 @@ public sealed class DownloadManager : IAsyncDisposable
             lock (_gate)
             {
                 _extracting.Remove(setKey);
+                foreach (var part in set)
+                {
+                    Release(part.Id);
+                }
             }
             MarkChanged();
         }

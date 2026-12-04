@@ -208,6 +208,31 @@
                 </StackPanel>
             </Border>
 
+            <TextBlock Text="Event scripts" Style="{StaticResource SectionHeaderStyle}" />
+
+            <Border Style="{StaticResource CardStyle}">
+                <StackPanel Spacing="12">
+                    <Grid Style="{StaticResource RowGrid}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <FontIcon Glyph="&#xE756;" />
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock Text="Run a program when something happens" />
+                            <TextBlock Style="{StaticResource CaptionStyle}" TextWrapping="Wrap"
+                                       Text="For example, move finished files, scan them, or send yourself a message when a package is done. Runs an .exe, .bat, .cmd or .ps1 with details such as {file} in its arguments." />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                            <Button Content="Log" Click="OnOpenScriptLog" ToolTipService.ToolTip="Open the log of scripts that ran" />
+                            <Button Content="Add script" Click="OnAddScript" />
+                        </StackPanel>
+                    </Grid>
+                    <StackPanel x:Name="ScriptsPanel" Spacing="4" Margin="36,0,0,0" />
+                </StackPanel>
+            </Border>
+
             <TextBlock Text="Behavior" Style="{StaticResource SectionHeaderStyle}" />
 
             <Border Style="{StaticResource CardStyle}">

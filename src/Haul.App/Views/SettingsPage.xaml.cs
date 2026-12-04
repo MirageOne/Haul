@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Reflection;
+using Haul.Core.Scripts;
 using Haul.Core.Settings;
 using Haul.Services;
 using Microsoft.UI.Xaml;
@@ -21,6 +22,7 @@ public sealed partial class SettingsPage : Page
 
         BuildPasswords();
         BuildRules();
+        BuildScripts();
         AppServices.Settings.Changed += OnSettingsChanged;
         Unloaded += (_, _) => AppServices.Settings.Changed -= OnSettingsChanged;
         AppServices.Passwords.Changed += OnPasswordsChanged;
@@ -36,6 +38,7 @@ public sealed partial class SettingsPage : Page
         SpeedBox.Value = AppServices.Settings.Current.SpeedLimitKBps;
         _loading = false;
         BuildRules();
+        BuildScripts();
     });
 
     private static string DescribeAction(ScheduleRule rule) => rule.Action switch
@@ -195,6 +198,214 @@ public sealed partial class SettingsPage : Page
         {
             s.Schedule.RemoveAll(r => r.Id == rule.Id);
             s.Schedule.Add(rule);
+        });
+    }
+
+    private void BuildScripts()
+    {
+        ScriptsPanel.Children.Clear();
+        var scripts = AppServices.Settings.Current.Scripts.OrderBy(r => r.Event).ToList();
+        if (scripts.Count == 0)
+        {
+            ScriptsPanel.Children.Add(new TextBlock { Text = "No scripts.", Style = (Style)Application.Current.Resources["CaptionStyle"] });
+            return;
+        }
+
+        foreach (var script in scripts)
+        {
+            var grid = new Grid { ColumnSpacing = 8 };
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var id = script.Id;
+            var toggle = new ToggleSwitch { IsOn = script.Enabled, OnContent = "", OffContent = "", MinWidth = 0, VerticalAlignment = VerticalAlignment.Center };
+            AutomationProperties.SetName(toggle, "Script on");
+            toggle.Toggled += (_, _) => UpdateScript(id, r => r.Enabled = toggle.IsOn);
+            grid.Children.Add(toggle);
+
+            var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Opacity = script.Enabled ? 1 : 0.6 };
+            text.Children.Add(new TextBlock { Text = ScriptRunner.Describe(script.Event) });
+            text.Children.Add(new TextBlock
+            {
+                Text = $"{script.Program} {script.Arguments}".Trim(),
+                Style = (Style)Application.Current.Resources["CaptionStyle"],
+                TextTrimming = TextTrimming.CharacterEllipsis,
+            });
+            Grid.SetColumn(text, 1);
+            grid.Children.Add(text);
+
+            var edit = IconButton("\uE70F", "Edit script");
+            edit.Click += (_, _) => _ = EditScriptAsync(script);
+            Grid.SetColumn(edit, 2);
+            grid.Children.Add(edit);
+
+            var remove = IconButton("\uE711", "Remove script");
+            remove.Click += (_, _) => AppServices.Settings.Update(s => s.Scripts.RemoveAll(r => r.Id == id));
+            Grid.SetColumn(remove, 3);
+            grid.Children.Add(remove);
+
+            ScriptsPanel.Children.Add(grid);
+        }
+    }
+
+    private static void UpdateScript(Guid id, Action<EventScript> change) => AppServices.Settings.Update(s =>
+    {
+        if (s.Scripts.FirstOrDefault(r => r.Id == id) is { } script)
+        {
+            change(script);
+        }
+    });
+
+    private void OnAddScript(object sender, RoutedEventArgs e) => _ = EditScriptAsync(null);
+
+    private void OnOpenScriptLog(object sender, RoutedEventArgs e)
+    {
+        var path = AppServices.ScriptLogPath;
+        if (!File.Exists(path))
+        {
+            File.WriteAllText(path, "");
+        }
+        Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+    }
+
+    /// <summary>Values to try a script with: the newest finished download, or made-up ones.</summary>
+    private static Dictionary<string, string> SampleValues(ScriptEvent e)
+    {
+        var item = AppServices.Downloads.Items.Where(i => i.Status == Core.Downloads.DownloadStatus.Completed)
+            .OrderByDescending(i => i.CompletedAt).FirstOrDefault();
+        var folder = item?.Directory ?? AppServices.Settings.Current.DownloadDirectory;
+        return new Dictionary<string, string>
+        {
+            ["event"] = e.ToString(),
+            ["file"] = item?.FullPath ?? Path.Combine(folder, "example.zip"),
+            ["name"] = item?.FileName ?? "example.zip",
+            ["folder"] = folder,
+            ["url"] = item?.Url ?? "https://example.com/example.zip",
+            ["package"] = item?.Package ?? "example",
+            ["size"] = (item is null ? 1024 : Math.Max(item.TotalBytes, item.ReceivedBytes)).ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["extracted"] = item?.ExtractedTo ?? "",
+            ["error"] = e == ScriptEvent.DownloadFailed ? "The server answered 404 (not found)." : "",
+            ["count"] = "1",
+        };
+    }
+
+    /// <summary>The add / edit script dialog.</summary>
+    private async Task EditScriptAsync(EventScript? existing)
+    {
+        var script = existing?.Clone() ?? new EventScript { Event = ScriptEvent.PackageFinished };
+
+        var when = new ComboBox { Header = "When", HorizontalAlignment = HorizontalAlignment.Stretch };
+        foreach (var e in Enum.GetValues<ScriptEvent>())
+        {
+            when.Items.Add(ScriptRunner.Describe(e));
+        }
+        when.SelectedIndex = (int)script.Event;
+
+        var program = new TextBox { Header = "Program or script", Text = script.Program, PlaceholderText = @"C:\Scripts\after-download.ps1" };
+        var browse = new Button { Content = "Browse…", VerticalAlignment = VerticalAlignment.Bottom };
+        browse.Click += async (_, _) =>
+        {
+            var picker = new FileOpenPicker(App.MainWindow!.AppWindow.Id) { SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
+            foreach (var type in (string[])[".exe", ".bat", ".cmd", ".ps1", "*"])
+            {
+                picker.FileTypeFilter.Add(type);
+            }
+            if (await picker.PickSingleFileAsync() is { } picked)
+            {
+                program.Text = picked.Path;
+            }
+        };
+        var programRow = new Grid { ColumnSpacing = 8 };
+        programRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        programRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        programRow.Children.Add(program);
+        Grid.SetColumn(browse, 1);
+        programRow.Children.Add(browse);
+
+        var arguments = new TextBox { Header = "Arguments", Text = script.Arguments, PlaceholderText = "\"{file}\" \"{package}\"" };
+        var help = new TextBlock
+        {
+            Style = (Style)Application.Current.Resources["CaptionStyle"],
+            TextWrapping = TextWrapping.Wrap,
+            Text = string.Join(", ", ScriptRunner.Placeholders.Select(p => $"{{{p.Name}}} {p.Meaning}"))
+                + ". The same values are in environment variables (HAUL_FILE, HAUL_PACKAGE…).",
+        };
+
+        var show = new CheckBox { Content = "Show its window", IsChecked = script.ShowWindow };
+
+        var result = new TextBlock { Style = (Style)Application.Current.Resources["CaptionStyle"], TextWrapping = TextWrapping.Wrap };
+        var test = new Button { Content = "Try it" };
+        ToolTipService.SetToolTip(test, "Run it now with the newest finished download");
+        test.Click += async (_, _) =>
+        {
+            var trial = new EventScript { Event = (ScriptEvent)when.SelectedIndex, Program = program.Text, Arguments = arguments.Text, ShowWindow = show.IsChecked == true };
+            if (trial.Program.Trim().Length == 0)
+            {
+                result.Text = "Choose a program first.";
+                return;
+            }
+            test.IsEnabled = false;
+            result.Text = "Running…";
+            var outcome = await Task.Run(() => AppServices.Scripts.RunAsync(trial, SampleValues(trial.Event)));
+            result.Text = "Ran it: " + outcome + ".";
+            test.IsEnabled = true;
+        };
+        var testRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
+        testRow.Children.Add(test);
+        result.VerticalAlignment = VerticalAlignment.Center;
+        testRow.Children.Add(result);
+
+        var error = new TextBlock { Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SystemFillColorCriticalBrush"], Visibility = Visibility.Collapsed };
+
+        var panel = new StackPanel { Spacing = 16, MinWidth = 420, MaxWidth = 520 };
+        panel.Children.Add(when);
+        panel.Children.Add(programRow);
+        panel.Children.Add(arguments);
+        panel.Children.Add(help);
+        panel.Children.Add(show);
+        panel.Children.Add(testRow);
+        panel.Children.Add(error);
+
+        var dialog = new ContentDialog
+        {
+            Title = existing is null ? "Add event script" : "Edit event script",
+            Content = new ScrollViewer { Content = panel },
+            PrimaryButtonText = existing is null ? "Add" : "Save",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary,
+        };
+        dialog.PrimaryButtonClick += (_, args) =>
+        {
+            if (program.Text.Trim().Length == 0)
+            {
+                error.Text = "Choose a program or script to run.";
+                error.Visibility = Visibility.Visible;
+                args.Cancel = true;
+            }
+        };
+
+        if (await DialogService.ShowAsync(dialog, this) != ContentDialogResult.Primary)
+        {
+            return;
+        }
+
+        script.Event = (ScriptEvent)when.SelectedIndex;
+        script.Program = program.Text.Trim();
+        script.Arguments = arguments.Text.Trim();
+        script.ShowWindow = show.IsChecked == true;
+        AppServices.Settings.Update(s =>
+        {
+            var index = s.Scripts.FindIndex(r => r.Id == script.Id);
+            if (index >= 0)
+            {
+                s.Scripts[index] = script;
+            }
+            else
+            {
+                s.Scripts.Add(script);
+            }
         });
     }
 

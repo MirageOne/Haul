@@ -66,11 +66,15 @@ public sealed class HaulSettings
     /// <summary>Times to start or pause downloads, or change the speed limit.</summary>
     public List<ScheduleRule> Schedule { get; set; } = [];
 
+    /// <summary>Programs or scripts to run when downloads finish, fail or are extracted.</summary>
+    public List<EventScript> Scripts { get; set; } = [];
+
     public HaulSettings Clone()
     {
         var copy = (HaulSettings)MemberwiseClone();
         copy.DisabledPlugins = [.. DisabledPlugins];
         copy.Schedule = [.. Schedule.Select(r => r.Clone())];
+        copy.Scripts = [.. Scripts.Select(r => r.Clone())];
         return copy;
     }
 

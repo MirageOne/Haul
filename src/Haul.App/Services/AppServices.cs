@@ -2,6 +2,7 @@ using Haul.Core.Accounts;
 using Haul.Core.Archives;
 using Haul.Core.Downloads;
 using Haul.Core.Plugins;
+using Haul.Core.Scripts;
 using Haul.Core.Settings;
 
 namespace Haul.Services;
@@ -26,6 +27,10 @@ public static class AppServices
 
     public static HistoryStore History { get; private set; } = null!;
 
+    public static ScriptRunner Scripts { get; private set; } = null!;
+
+    public static string ScriptLogPath => Path.Combine(DataDirectory, "scripts.log");
+
     public static void Initialize()
     {
         Directory.CreateDirectory(DataDirectory);
@@ -46,6 +51,7 @@ public static class AppServices
             // The first time: start the history with what the list already finished.
             History.Add(Downloads.Items.Where(i => i.Status == DownloadStatus.Completed).Select(HistoryEntry.From));
         }
+        Scripts = new ScriptRunner(Downloads, () => Settings.Current, ScriptLogPath);
         NotificationService.Initialize();
         FinishActions.Initialize();
     }
@@ -56,6 +62,7 @@ public static class AppServices
         FinishActions.Shutdown();
         SchedulerService.Shutdown();
         FolderWatchService.Shutdown();
+        Scripts.Dispose();
         // Stop transfers and save resume points; bounded so closing never hangs.
         Task.Run(async () => await Downloads.DisposeAsync()).Wait(TimeSpan.FromSeconds(4));
     }

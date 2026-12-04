@@ -73,6 +73,12 @@ JDownloader's workflow (link grabber → queue → post-processing) and reimagin
   before it's extracted. A file that doesn't match shows as Damaged, isn't extracted, and gets a notification;
   right-click it and choose Download again. Checksums a site publishes (like GitHub's) are checked the same way, and
   "Check file" checks again later. Can be turned off in Settings.
+- **Event scripts.** Run a program or script of your own (`.exe`, `.bat`, `.cmd`, `.ps1`) when a download finishes
+  or fails, an archive is extracted, a whole package is done (downloaded, checked and extracted), or everything is.
+  Its arguments can use `{file}`, `{name}`, `{folder}`, `{url}`, `{package}`, `{size}`, `{extracted}`, `{error}` and
+  `{count}`, also passed as `HAUL_FILE`-style environment variables. Arguments are split before the values go in, so a
+  file name can't add arguments or commands. Set up in Settings with a "Try it" button; each run is logged in
+  `%LOCALAPPDATA%\Haul\scripts.log`, and a script that can't start gets a notification.
 - **Runs in the notification area.** Closing the window keeps downloads going; the tray icon shows live speed in its tooltip,
   reopens Haul on click, and its menu offers paste links, start / pause all, a speed limit and Exit.
 - **Windows 11 native.** Mica, Fluent controls, light and dark themes, toast notifications with Open / Show in

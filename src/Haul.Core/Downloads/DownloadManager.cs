@@ -130,14 +130,8 @@ public sealed class DownloadManager : IAsyncDisposable
                     continue;
                 }
 
-                var directory = request.Directory ?? settings.DownloadDirectory;
-                if (settings.SubfolderPerPackage && request.Directory is null && !string.IsNullOrWhiteSpace(request.Package))
-                {
-                    directory = Path.Combine(directory, FileNames.Sanitize(request.Package));
-                }
-
-                var name = FileNames.Sanitize(request.FileName ?? FileNames.FromUrl(uri), uri.Host);
-                name = FileNames.MakeUnique(directory, name, IsPathTaken);
+                var directory = TargetDirectory(request, settings);
+                var name = FileNames.MakeUnique(directory, NameFor(request, uri), IsPathTaken);
 
                 var item = new DownloadItem
                 {
@@ -159,6 +153,82 @@ public sealed class DownloadManager : IAsyncDisposable
         MarkChanged();
         Pump();
         return added;
+    }
+
+    private static string TargetDirectory(DownloadRequest request, HaulSettings settings)
+    {
+        var directory = request.Directory ?? settings.DownloadDirectory;
+        if (settings.SubfolderPerPackage && request.Directory is null && !string.IsNullOrWhiteSpace(request.Package))
+        {
+            directory = Path.Combine(directory, FileNames.Sanitize(request.Package));
+        }
+        return directory;
+    }
+
+    private static string NameFor(DownloadRequest request, Uri uri) =>
+        FileNames.Sanitize(request.FileName ?? FileNames.FromUrl(uri), uri.Host);
+
+    /// <summary>
+    /// Whether <paramref name="request"/> would download something Haul already has: the same link (or the
+    /// address it redirected to) in the list, a file of the same name and size in the list (a mirror), or a file
+    /// of the same name and size already in the folder it would be saved to. Null when it's new.
+    /// </summary>
+    public Duplicate? FindDuplicate(DownloadRequest request)
+    {
+        if (!Uri.TryCreate(request.Url, UriKind.Absolute, out var uri))
+        {
+            return null;
+        }
+
+        var key = Duplicates.UrlKey(uri);
+        var resolvedKey = Duplicates.UrlKey(request.ResolvedUrl);
+        var name = NameFor(request, uri);
+        static Duplicate Of(DownloadItem item) =>
+            new(item.Status == DownloadStatus.Completed ? DuplicateKind.Downloaded : DuplicateKind.InList, item, item.FullPath);
+
+        lock (_gate)
+        {
+            foreach (var item in _items)
+            {
+                var itemKey = Duplicates.UrlKey(item.Url);
+                var itemResolved = Duplicates.UrlKey(item.ResolvedUrl);
+                if (itemKey == key || (itemResolved is not null && itemResolved == key)
+                    || (resolvedKey is not null && (itemKey == resolvedKey || itemResolved == resolvedKey)))
+                {
+                    return Of(item);
+                }
+            }
+
+            // A name alone says little (setup.exe, download.zip), so a mirror only counts when the size matches too.
+            if (request.Size > 0)
+            {
+                foreach (var item in _items)
+                {
+                    if (item.TotalBytes == request.Size && string.Equals(item.FileName, name, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return Of(item);
+                    }
+                }
+            }
+        }
+
+        if (request.Size > 0)
+        {
+            var path = Path.Combine(TargetDirectory(request, _settings()), name);
+            try
+            {
+                if (File.Exists(path) && new FileInfo(path).Length == request.Size)
+                {
+                    return new Duplicate(DuplicateKind.OnDisk, null, path);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Can't tell; treat it as new.
+            }
+        }
+
+        return null;
     }
 
     public void Start(DownloadItem item)

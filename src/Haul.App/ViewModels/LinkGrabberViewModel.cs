@@ -77,6 +77,41 @@ public sealed partial class LinkRowViewModel : ObservableObject
     [ObservableProperty]
     public partial bool IsOffline { get; set; }
 
+    /// <summary>What Haul already has of this link, if anything.</summary>
+    public Duplicate? Duplicate { get; private set; }
+
+    [ObservableProperty]
+    public partial bool IsDuplicate { get; set; }
+
+    /// <summary>" · Already in your list" after the state, or nothing.</summary>
+    [ObservableProperty]
+    public partial string DuplicateNote { get; set; } = "";
+
+    /// <summary>Flags the row. It is unticked when it first turns out to be a duplicate; ticking it again sticks.</summary>
+    public void SetDuplicate(Duplicate? duplicate)
+    {
+        var was = IsDuplicate;
+        Duplicate = duplicate;
+        IsDuplicate = duplicate is not null;
+        DuplicateNote = duplicate is null ? "" : " · " + duplicate.Describe();
+        if (IsDuplicate && !was)
+        {
+            IsChecked = false;
+        }
+    }
+
+    public DownloadRequest ToRequest(string? directory, bool start = true) => new(Url)
+    {
+        FileName = FileName,
+        Package = Package,
+        Directory = directory,
+        Size = KnownSize,
+        SupportsRanges = Probe?.SupportsRanges ?? false,
+        ResolvedUrl = Probe?.FinalUri?.AbsoluteUri,
+        ExpectedHash = ExpectedHash,
+        Start = start,
+    };
+
     public void SetOnline(ProbeResult probe)
     {
         Probe = probe;
@@ -146,6 +181,7 @@ public sealed partial class LinkGrabberViewModel : ObservableObject
 
             var row = NewRow(uri);
             Rows.Add(row);
+            CheckDuplicate(row);
             added++;
             _ = ResolveAsync(row);
         }
@@ -218,6 +254,7 @@ public sealed partial class LinkGrabberViewModel : ObservableObject
 
                 var child = NewRow(link.Url, link, resolution.PluginName);
                 Rows.Insert(Math.Min(index++, Rows.Count), child);
+                CheckDuplicate(child);
                 _ = ProbeAsync(child);
             }
         });
@@ -230,7 +267,11 @@ public sealed partial class LinkGrabberViewModel : ObservableObject
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
             var probe = await LinkProbe.ProbeAsync(AppServices.Http, row.Uri, timeout.Token);
-            _dispatcher.TryEnqueue(() => row.SetOnline(probe));
+            _dispatcher.TryEnqueue(() =>
+            {
+                row.SetOnline(probe);
+                CheckDuplicate(row);
+            });
         }
         catch (Exception ex)
         {
@@ -256,17 +297,8 @@ public sealed partial class LinkGrabberViewModel : ObservableObject
             return 0;
         }
 
-        var useDefault = string.Equals(Destination, AppServices.Settings.Current.DownloadDirectory, StringComparison.OrdinalIgnoreCase);
-        AppServices.Downloads.Add(chosen.Select(r => new DownloadRequest(r.Url)
-        {
-            FileName = r.FileName,
-            Package = r.Package,
-            Directory = useDefault ? null : Destination,
-            Size = r.KnownSize,
-            SupportsRanges = r.Probe?.SupportsRanges ?? false,
-            ExpectedHash = r.ExpectedHash,
-            Start = startNow,
-        }));
+        // The redirect target only helps spot duplicates; the download resolves the link afresh when it starts.
+        AppServices.Downloads.Add(chosen.Select(r => r.ToRequest(TargetDirectory, startNow) with { ResolvedUrl = null }));
 
         foreach (var row in chosen)
         {
@@ -286,6 +318,29 @@ public sealed partial class LinkGrabberViewModel : ObservableObject
 
     public void RemoveOffline() => Remove(Rows.Where(r => r.State == LinkState.Offline));
 
+    public void RemoveDuplicates() => Remove(Rows.Where(r => r.IsDuplicate));
+
+    /// <summary>The folder to pass on: null means the settings' download folder (and its package subfolders).</summary>
+    private string? TargetDirectory =>
+        string.Equals(Destination, AppServices.Settings.Current.DownloadDirectory, StringComparison.OrdinalIgnoreCase) ? null : Destination;
+
+    private void CheckDuplicate(LinkRowViewModel row)
+    {
+        row.SetDuplicate(AppServices.Downloads.FindDuplicate(row.ToRequest(TargetDirectory)));
+        UpdateCounts();
+    }
+
+    /// <summary>Checks every row again, e.g. after the destination changed or downloads were removed.</summary>
+    public void RecheckDuplicates()
+    {
+        foreach (var row in Rows.ToList())
+        {
+            CheckDuplicate(row);
+        }
+    }
+
+    partial void OnDestinationChanged(string value) => RecheckDuplicates();
+
     public void Clear() => Rows.Clear();
 
     public void SetAllChecked(bool value)
@@ -303,6 +358,7 @@ public sealed partial class LinkGrabberViewModel : ObservableObject
 
         var checking = Rows.Count(r => r.State == LinkState.Checking);
         var offline = Rows.Count(r => r.State == LinkState.Offline);
+        var duplicates = Rows.Count(r => r.IsDuplicate);
         var size = Rows.Where(r => r.IsChecked && r.Probe?.Size > 0).Sum(r => r.Probe!.Size);
         var parts = new List<string> { $"{Rows.Count} link{(Rows.Count == 1 ? "" : "s")}" };
         if (checking > 0)
@@ -312,6 +368,10 @@ public sealed partial class LinkGrabberViewModel : ObservableObject
         if (offline > 0)
         {
             parts.Add($"{offline} offline");
+        }
+        if (duplicates > 0)
+        {
+            parts.Add($"{duplicates} already added");
         }
         if (size > 0)
         {

@@ -14,6 +14,10 @@ JDownloader's workflow (link grabber → queue → post-processing) and reimagin
 - **Link grabber.** Paste any text (a list, HTML, a chat message), press Ctrl+V anywhere, drop links onto the window,
   or just copy links while clipboard monitoring is on. Each link is checked first: its real file name, size, and
   whether it can resume. Related files (`Movie.part1.rar`, `Movie.part2.rar`) are grouped into packages.
+- **Duplicate detection.** The link grabber flags links Haul already has, and unticks them: the same link (also over
+  http/https or after a redirect) already in your list or downloaded, the same file name and size from another site,
+  or a file of that name and size already in the folder it would be saved to. Tick one to download it anyway, or
+  remove them all from the ⋯ menu.
 - **Plugins.** Links are run through plugins before they're checked: a GitHub release becomes its files (verified
   against GitHub's SHA-256), a GitHub file view becomes the raw file, a repository becomes a ZIP of its code, Dropbox and
   Google Drive share links download the file, a server's "Index of" folder becomes its files, and any other web page

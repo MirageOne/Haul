@@ -1,4 +1,4 @@
-﻿using Haul.ViewModels;
+using Haul.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -13,6 +13,7 @@ public sealed partial class LinkGrabberPage : Page
     public LinkGrabberPage()
     {
         InitializeComponent();
+        Loaded += (_, _) => ViewModel.RecheckDuplicates();
     }
 
     public LinkGrabberViewModel ViewModel => App.MainWindow!.Grabber;
@@ -73,6 +74,8 @@ public sealed partial class LinkGrabberPage : Page
     private void OnSelectNone(object sender, RoutedEventArgs e) => ViewModel.SetAllChecked(false);
 
     private void OnRemoveOffline(object sender, RoutedEventArgs e) => ViewModel.RemoveOffline();
+
+    private void OnRemoveDuplicates(object sender, RoutedEventArgs e) => ViewModel.RemoveDuplicates();
 
     private void OnRemoveSelected(object sender, RoutedEventArgs e) =>
         ViewModel.Remove(List.SelectedItems.OfType<LinkRowViewModel>());

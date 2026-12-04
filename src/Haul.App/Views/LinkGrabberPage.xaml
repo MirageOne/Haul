@@ -64,6 +64,11 @@
                                     <FontIcon Glyph="&#xE8C9;" />
                                 </MenuFlyoutItem.Icon>
                             </MenuFlyoutItem>
+                            <MenuFlyoutItem Text="Remove duplicates" Click="OnRemoveDuplicates">
+                                <MenuFlyoutItem.Icon>
+                                    <FontIcon Glyph="&#xE8C8;" />
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
                             <MenuFlyoutItem Text="Remove selected" Click="OnRemoveSelected">
                                 <MenuFlyoutItem.Icon>
                                     <FontIcon Glyph="&#xE711;" />
@@ -142,8 +147,11 @@
                                           Visibility="{x:Bind IsOnline, Mode=OneWay}" />
                                 <FontIcon Glyph="&#xE711;" FontSize="12" Foreground="{ThemeResource SystemFillColorCriticalBrush}"
                                           Visibility="{x:Bind IsOffline, Mode=OneWay}" />
+                                <FontIcon Glyph="&#xE7BA;" FontSize="12" Foreground="{ThemeResource SystemFillColorCautionBrush}"
+                                          Visibility="{x:Bind IsDuplicate, Mode=OneWay}" />
                                 <TextBlock Style="{StaticResource CaptionStyle}" TextWrapping="NoWrap">
                                     <Run Text="{x:Bind StateText, Mode=OneWay}" />
+                                    <Run Text="{x:Bind DuplicateNote, Mode=OneWay}" Foreground="{ThemeResource SystemFillColorCautionBrush}" />
                                     <Run Text="  " />
                                     <Run Text="{x:Bind SizeText, Mode=OneWay}" FontWeight="SemiBold" />
                                 </TextBlock>

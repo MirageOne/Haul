@@ -106,6 +106,17 @@ JDownloader's workflow (link grabber → queue → post-processing) and reimagin
 - **Safe by default.** Never overwrites an existing file (it becomes `name (2).ext`), cleans up file names that
   Windows can't use, and sends deleted downloads to the Recycle Bin.
 
+## Install
+
+Download Haul from the [latest release](https://github.com/MirageOne/Haul/releases/latest):
+
+- `Haul-<version>-x64-Setup.exe` installs it for you alone (no admin prompt) into `%LOCALAPPDATA%\Programs\Haul`,
+  with a Start menu shortcut, and it can be uninstalled from Settings > Apps.
+- `Haul-<version>-x64.exe` is the same program as one portable file: put it anywhere and run it.
+
+Either way Haul updates itself, and your settings and download list stay in `%LOCALAPPDATA%\Haul` (uninstalling
+leaves them). Windows SmartScreen may warn the first time, because the files aren't code-signed.
+
 ## Build and run
 
 Requires the .NET 10 SDK on Windows 11.
@@ -128,7 +139,8 @@ Make a portable single-file `Haul.exe` (in `artifacts\`):
 ```
 
 Release a new version, which installed copies of Haul then offer to update to (sets the version, runs the tests,
-builds, tags `v<version>`, pushes and creates the GitHub release with the exe and its `.sha256`):
+builds, tags `v<version>`, pushes and creates the GitHub release with the exe and its `.sha256`; a GitHub Actions
+workflow then adds the setup to the release):
 
 ```powershell
 $env:GITHUB_TOKEN = "<token that can create releases>"
@@ -144,6 +156,8 @@ $env:GITHUB_TOKEN = "<token that can create releases>"
 | `tests/Haul.Core.Tests` | Engine tests against an in-memory HTTP server that can drop connections, refuse ranges and limit connections |
 | `browser-extension` | The Edge / Chrome / Firefox extension (Manifest V3), embedded into Haul at build time |
 | `tools/release.ps1` | Publishes a version as a GitHub release (what the updater installs) |
+| `installer/Haul.iss` | The Inno Setup script for the setup |
+| `.github/workflows/installer.yml` | Builds the setup from each release's exe and attaches it to the release |
 | `tools/make-icon.ps1` | Regenerates the app and extension icons |
 
 ## Not yet included

@@ -1,0 +1,58 @@
+# Adds a setup (Haul-<version>-x64-Setup.exe and its .sha256) to every published release. It packages the
+# release's own portable Haul.exe, after checking it against the release's checksum, so both downloads hold
+# the same program. Run it by hand (Actions > Installer > Run workflow) to add a setup to an older release.
+name: Installer
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The release to add a setup to, e.g. v1.0.0
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  setup:
+    runs-on: windows-latest
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download the release's Haul.exe
+        run: |
+          $version = $env:TAG -replace '^v', ''
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "$env:TAG isn't a version tag." }
+          "VERSION=$version" >> $env:GITHUB_ENV
+          New-Item -ItemType Directory -Force release | Out-Null
+          gh release download $env:TAG --repo $env:GITHUB_REPOSITORY --dir release --pattern "Haul-$version-x64.exe" --pattern "Haul-$version-x64.exe.sha256"
+          if ($LASTEXITCODE) { throw "Couldn't download the release's files." }
+          $expected = ((Get-Content "release\Haul-$version-x64.exe.sha256" -Raw) -split '\s+')[0].ToLowerInvariant()
+          $actual = (Get-FileHash "release\Haul-$version-x64.exe" -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -ne $expected) { throw "Haul-$version-x64.exe doesn't match its checksum." }
+
+      - name: Build the setup
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup --yes --no-progress
+            if ($LASTEXITCODE) { throw "Couldn't install Inno Setup." }
+          }
+          & $iscc /Qp "/DVersion=$env:VERSION" "/DSource=$PWD\release\Haul-$env:VERSION-x64.exe" installer\Haul.iss
+          if ($LASTEXITCODE) { throw "Inno Setup failed." }
+          $setup = "artifacts\Haul-$env:VERSION-x64-Setup.exe"
+          $hash = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLowerInvariant()
+          Set-Content "$setup.sha256" "$hash  $(Split-Path $setup -Leaf)" -NoNewline -Encoding ascii
+
+      - name: Attach it to the release
+        run: |
+          gh release upload $env:TAG --repo $env:GITHUB_REPOSITORY --clobber "artifacts\Haul-$env:VERSION-x64-Setup.exe" "artifacts\Haul-$env:VERSION-x64-Setup.exe.sha256"
+          if ($LASTEXITCODE) { throw "Couldn't upload the setup." }

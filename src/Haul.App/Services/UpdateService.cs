@@ -53,6 +53,7 @@ public static class UpdateService
         if (Environment.ProcessPath is { } exe)
         {
             Updater.CleanUp(exe);
+            KeepInstalledVersionCurrent(exe);
         }
         TryDeleteDirectory(UpdatesDirectory);
 
@@ -67,6 +68,34 @@ public static class UpdateService
     }
 
     public static void Shutdown() => _timer?.Dispose();
+
+    /// <summary>The uninstall entry Haul's setup makes (its AppId in installer\Haul.iss, plus Inno Setup's "_is1").</summary>
+    private const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\{D1E18D92-D0C2-4052-9500-F8AEEED8C85E}_is1";
+
+    /// <summary>
+    /// When this is the copy the setup installed, keeps the version Settings > Apps shows in step after Haul has
+    /// updated itself (the setup only wrote the version it installed).
+    /// </summary>
+    private static void KeepInstalledVersionCurrent(string exe)
+    {
+        try
+        {
+            using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(UninstallKey, writable: true);
+            if (key?.GetValue("InstallLocation") is not string location
+                || !string.Equals(Path.GetFullPath(location).TrimEnd('\\'), Path.GetDirectoryName(exe), StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+            var version = CurrentVersion.ToString(3);
+            if (key.GetValue("DisplayVersion") as string != version)
+            {
+                key.SetValue("DisplayVersion", version);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException)
+        {
+        }
+    }
 
     private static string UpdatesDirectory => Path.Combine(AppServices.DataDirectory, "Updates");
 

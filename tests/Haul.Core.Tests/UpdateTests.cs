@@ -86,6 +86,27 @@ public sealed class UpdateTests : IDisposable
     }
 
     [Fact]
+    public async Task The_setup_is_never_taken_for_the_program()
+    {
+        // The release workflow adds Haul-<version>-x64-Setup.exe; swapping that in for Haul.exe would break Haul.
+        var setup = Encoding.UTF8.GetBytes("pretend this is the setup");
+        var server = new Server
+        {
+            Latest = Release("v1.2.0",
+                Asset(1, "Haul-1.2.0-x64-Setup.exe", setup),
+                Asset(2, "Haul-1.2.0-x64-Setup.exe.sha256", setup),
+                Asset(3, "Haul-1.2.0-x64.exe", NewExe)),
+        };
+        var updater = new Updater(new HttpClient(server.Handler), architecture: "x64");
+        var update = (await updater.CheckAsync(new Version(1, 0, 0))).Update!;
+        Assert.Equal("Haul-1.2.0-x64.exe", update.Asset.Name);
+        Assert.Equal(Sha(NewExe), update.Asset.Sha256);
+
+        server.Latest = Release("v1.2.0", Asset(1, "Haul-1.2.0-x64-Setup.exe", setup));
+        Assert.Equal(UpdateCheckStatus.NotAvailable, (await updater.CheckAsync(new Version(1, 0, 0))).Status);
+    }
+
+    [Fact]
     public async Task No_release_yet_or_no_build_for_this_PC_is_not_an_error()
     {
         var server = new Server { Status = HttpStatusCode.NotFound };

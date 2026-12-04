@@ -24,6 +24,9 @@ public sealed partial class SettingsPage : Page
         BuildRules();
         BuildScripts();
         ShowRemote();
+        ShowBrowser();
+        BrowserService.StatusChanged += OnBrowserStatusChanged;
+        Unloaded += (_, _) => BrowserService.StatusChanged -= OnBrowserStatusChanged;
         AppServices.Settings.Changed += OnSettingsChanged;
         RemoteService.StatusChanged += OnRemoteStatusChanged;
         Unloaded += (_, _) => RemoteService.StatusChanged -= OnRemoteStatusChanged;
@@ -43,6 +46,7 @@ public sealed partial class SettingsPage : Page
         BuildRules();
         BuildScripts();
         ShowRemote();
+        ShowBrowser();
     });
 
     private static string DescribeAction(ScheduleRule rule) => rule.Action switch
@@ -203,6 +207,99 @@ public sealed partial class SettingsPage : Page
             s.Schedule.RemoveAll(r => r.Id == rule.Id);
             s.Schedule.Add(rule);
         });
+    }
+
+    private void OnBrowserStatusChanged(object? sender, EventArgs e) => DispatcherQueue.TryEnqueue(ShowBrowser);
+
+    private void ShowBrowser()
+    {
+        var s = AppServices.Settings.Current;
+        var loading = _loading;
+        _loading = true;
+        BrowserToggle.IsOn = s.BrowserIntegration;
+        _loading = loading;
+
+        BrowserPanel.Visibility = s.BrowserIntegration ? Visibility.Visible : Visibility.Collapsed;
+        BrowserStatus.Text = BrowserService.Error is { } error ? "Couldn't start: " + error
+            : BrowserService.IsListening ? "On. Install the extension in your browser, then click its Haul button and choose Connect."
+            : "Starting…";
+
+        BrowsersPanel.Children.Clear();
+        foreach (var browser in s.PairedBrowsers.OrderBy(b => b.PairedAt))
+        {
+            var grid = new Grid { ColumnSpacing = 8 };
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            text.Children.Add(new TextBlock { Text = browser.Name });
+            text.Children.Add(new TextBlock { Text = $"Connected {browser.PairedAt.LocalDateTime:g}", Style = (Style)Application.Current.Resources["CaptionStyle"] });
+            grid.Children.Add(text);
+            var origin = browser.Origin;
+            var remove = IconButton("\uE711", $"Disconnect {browser.Name}");
+            remove.Click += (_, _) => AppServices.Settings.Update(x => x.PairedBrowsers.RemoveAll(p => p.Origin == origin));
+            Grid.SetColumn(remove, 1);
+            grid.Children.Add(remove);
+            BrowsersPanel.Children.Add(grid);
+        }
+    }
+
+    private void OnBrowserToggled(object sender, RoutedEventArgs e)
+    {
+        if (_loading)
+        {
+            return;
+        }
+        AppServices.Settings.Update(s => s.BrowserIntegration = BrowserToggle.IsOn);
+        ShowBrowser();
+    }
+
+    private async void OnInstallExtension(object sender, RoutedEventArgs e)
+    {
+        string folder;
+        try
+        {
+            folder = Core.Browser.BrowserExtension.ExtractTo(BrowserService.ExtensionDirectory);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            BrowserStatus.Text = "Couldn't unpack the extension: " + ex.Message;
+            return;
+        }
+
+        var steps = new StackPanel { Spacing = 12, MaxWidth = 480 };
+        void Para(string text, bool caption = false) => steps.Children.Add(new TextBlock
+        {
+            Text = text,
+            TextWrapping = TextWrapping.Wrap,
+            IsTextSelectionEnabled = true,
+            Style = caption ? (Style)Application.Current.Resources["CaptionStyle"] : null,
+        });
+        Para("The extension is in this folder:");
+        Para(folder, caption: true);
+        Para("Edge or Chrome: open edge://extensions (or chrome://extensions), turn on Developer mode, choose \"Load unpacked\" and pick that folder.");
+        Para("Firefox: open about:debugging, choose This Firefox > Load Temporary Add-on and pick manifest.json in that folder. Firefox removes it when it closes, until the extension is published.");
+        Para("Then click the Haul button in the browser's toolbar and choose Connect. Haul asks you to allow it.");
+
+        var dialog = new ContentDialog
+        {
+            Title = "Install the browser extension",
+            Content = new ScrollViewer { Content = steps },
+            PrimaryButtonText = "Open the folder",
+            SecondaryButtonText = "Copy the path",
+            CloseButtonText = "Close",
+            DefaultButton = ContentDialogButton.Primary,
+        };
+        switch (await DialogService.ShowAsync(dialog, this))
+        {
+            case ContentDialogResult.Primary:
+                Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true });
+                break;
+            case ContentDialogResult.Secondary:
+                var package = new Windows.ApplicationModel.DataTransfer.DataPackage();
+                package.SetText(folder);
+                Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
+                break;
+        }
     }
 
     private bool _showKey;

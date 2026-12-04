@@ -37,6 +37,12 @@ public sealed class HaulSettings
 
     public bool ResumeOnStartup { get; set; } = true;
 
+    /// <summary>Take links from the Haul browser extension and Click'n'Load buttons (127.0.0.1:9666).</summary>
+    public bool BrowserIntegration { get; set; } = true;
+
+    /// <summary>Browser extensions allowed to send links.</summary>
+    public List<PairedBrowser> PairedBrowsers { get; set; } = [];
+
     /// <summary>Serve the remote-control page and API.</summary>
     public bool RemoteEnabled { get; set; }
 
@@ -86,6 +92,7 @@ public sealed class HaulSettings
         copy.DisabledPlugins = [.. DisabledPlugins];
         copy.Schedule = [.. Schedule.Select(r => r.Clone())];
         copy.Scripts = [.. Scripts.Select(r => r.Clone())];
+        copy.PairedBrowsers = [.. PairedBrowsers.Select(r => r.Clone())];
         return copy;
     }
 

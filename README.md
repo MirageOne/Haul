@@ -14,6 +14,13 @@ JDownloader's workflow (link grabber → queue → post-processing) and reimagin
 - **Link grabber.** Paste any text (a list, HTML, a chat message), press Ctrl+V anywhere, drop links onto the window,
   or just copy links while clipboard monitoring is on. Each link is checked first: its real file name, size, and
   whether it can resume. Related files (`Movie.part1.rar`, `Movie.part2.rar`) are grouped into packages.
+- **Browser integration.** The Haul extension for Edge, Chrome and Firefox (in `browser-extension/`, and built into
+  Haul: Settings > Browser > Install the extension) adds "Download with Haul" to the right-click menu of links, images,
+  video and audio, "Send selected links" and "Send all links on this page", and can take over the browser's own
+  downloads. Click its toolbar button and choose Connect once: Haul asks you to allow that browser, and only that
+  extension can use the connection afterwards (a web page can't ask). Click'n'Load buttons on download sites work too
+  (`/flash/add` and encrypted `/flash/addcrypted2`); their links always wait in the link grabber for you to look at.
+  Haul listens for both on `127.0.0.1:9666`, reachable only from this PC.
 - **Link lists and a watched folder.** Open a `.txt`, `.url`, `.html` or `.crawljob` file with Haul (or drop it on the
   window) and its links go to the link grabber. Choose a folder in Settings and Haul picks up every list saved there,
   then moves it to the folder's `Added` subfolder. A `.crawljob` can set the package, archive password, save folder and
@@ -122,10 +129,11 @@ Make a portable single-file `Haul.exe` (in `artifacts\`):
 | `src/Haul.Core` | UI-free engine: `SegmentedDownloader`, `DownloadManager` (queue, retries, persistence, extraction), `FastConnect`, `LinkExtractor`, `LinkProbe`, `Archives/` (`ArchiveExtractor`, `ArchiveNames`, `PasswordStore`), `Checksums/` (`ChecksumFile`, `FileHash`), `Plugins/` (`ILinkPlugin`, `IPagePlugin`, built-ins), `Accounts/`, `Remote/` (`MiniHttpServer`, `RemoteControl`, the phone page), `Scripts/` (`ScriptRunner`), settings |
 | `src/Haul.App` | WinUI 3 app: Downloads, Link grabber and Settings pages, view models, clipboard and notification services |
 | `tests/Haul.Core.Tests` | Engine tests against an in-memory HTTP server that can drop connections, refuse ranges and limit connections |
-| `tools/make-icon.ps1` | Regenerates the app icon |
+| `browser-extension` | The Edge / Chrome / Firefox extension (Manifest V3), embedded into Haul at build time |
+| `tools/make-icon.ps1` | Regenerates the app and extension icons |
 
 ## Not yet included
 
-Things JDownloader has that Haul doesn't yet: a browser extension and loading
-third-party plugin DLLs. By design Haul does not solve captchas, get around a site's waiting times or download limits,
+Things JDownloader has that Haul doesn't yet: loading third-party plugin DLLs, and its extension isn't in the browsers'
+stores yet (load it unpacked; in Firefox only until it closes). By design Haul does not solve captchas, get around a site's waiting times or download limits,
 or download copy-protected video.

@@ -1,0 +1,32 @@
+{
+  "manifest_version": 3,
+  "name": "Haul",
+  "version": "1.0.0",
+  "description": "Send links and downloads to Haul, the download manager for Windows.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "Haul",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js",
+    "scripts": ["haul.js", "background.js"]
+  },
+  "permissions": ["contextMenus", "storage", "downloads", "scripting", "activeTab"],
+  "host_permissions": ["http://127.0.0.1:9666/*"],
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "haul-extension@haul.app",
+      "strict_min_version": "121.0"
+    }
+  }
+}

@@ -68,3 +68,13 @@ for ($i = 0; $i -lt $sizes.Count; $i++) {
 foreach ($f in $frames) { $w.Write($f) }
 [System.IO.File]::WriteAllBytes((Join-Path $assets "AppIcon.ico"), $out.ToArray())
 Write-Host "Icons written to $assets"
+
+# Browser extension icons
+$ext = Join-Path $PSScriptRoot "..\browser-extension\icons"
+New-Item -ItemType Directory -Force $ext | Out-Null
+foreach ($sz in 16, 32, 48, 128) {
+    $b = New-IconBitmap $sz
+    $b.Save((Join-Path $ext "icon$sz.png"), [System.Drawing.Imaging.ImageFormat]::Png)
+    $b.Dispose()
+}
+Write-Host "Extension icons written to $ext"

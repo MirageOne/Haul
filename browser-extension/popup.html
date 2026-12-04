@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="light dark">
+<title>Haul</title>
+<style>
+  :root { --bg: #f9f9f9; --text: #1a1a1a; --muted: #616161; --line: #e0e0e0; --accent: #005fb8; --accent-text: #fff; --bad: #c42b1c; --good: #0f7b0f; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #2b2b2b; --text: #f0f0f0; --muted: #a8a8a8; --line: #3d3d3d; --accent: #60cdff; --accent-text: #000; --bad: #ff99a4; --good: #6ccb5f; }
+  }
+  body { margin: 0; width: 300px; background: var(--bg); color: var(--text); font: 14px/1.4 "Segoe UI Variable", "Segoe UI", system-ui, sans-serif; }
+  main { padding: 14px; display: grid; gap: 12px; }
+  header { display: flex; align-items: center; gap: 8px; }
+  header img { width: 24px; height: 24px; }
+  h1 { font-size: 16px; font-weight: 600; margin: 0; flex: 1; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .dot.ok { background: var(--good); }
+  .dot.bad { background: var(--bad); }
+  p { margin: 0; }
+  .muted { color: var(--muted); font-size: 12px; }
+  button { font: inherit; border-radius: 4px; border: 1px solid var(--line); background: transparent; color: var(--text); padding: 6px 12px; min-height: 32px; width: 100%; cursor: pointer; }
+  button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+  button:disabled { opacity: .5; cursor: default; }
+  label { display: flex; gap: 8px; align-items: flex-start; }
+  label input { margin-top: 3px; }
+  hr { border: 0; border-top: 1px solid var(--line); margin: 0; width: 100%; }
+  #message.bad { color: var(--bad); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <img src="icons/icon32.png" alt="">
+    <h1>Haul</h1>
+    <span id="dot" class="dot" title=""></span>
+  </header>
+
+  <p id="status">Looking for Haul…</p>
+  <button id="connect" class="primary" hidden>Connect to Haul</button>
+  <button id="sendPage" hidden>Send all links on this page</button>
+  <p id="message" class="muted" hidden></p>
+
+  <hr>
+  <label><input type="checkbox" id="startNow"> <span>Start downloads right away<br><span class="muted">Otherwise links wait in Haul's link grabber.</span></span></label>
+  <label><input type="checkbox" id="takeOver"> <span>Take over the browser's downloads<br><span class="muted">Downloads you start in the browser go to Haul instead, while Haul is running and connected. Ones that need you to be signed in may fail in Haul.</span></span></label>
+  <p class="muted">Right-click a link, an image, selected text or the page to send it to Haul.</p>
+</main>
+<script src="haul.js"></script>
+<script src="popup.js"></script>
+</body>
+</html>

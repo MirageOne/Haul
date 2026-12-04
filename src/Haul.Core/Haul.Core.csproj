@@ -10,5 +10,6 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Haul.Core.Tests" />
     <EmbeddedResource Include="Remote/remote.html" />
+    <EmbeddedResource Include="../../browser-extension/**/*" LogicalName="BrowserExtension/%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

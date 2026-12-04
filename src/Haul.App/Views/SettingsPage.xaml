@@ -208,6 +208,34 @@
                 </StackPanel>
             </Border>
 
+            <TextBlock Text="Browser" Style="{StaticResource SectionHeaderStyle}" />
+
+            <Border Style="{StaticResource CardStyle}">
+                <StackPanel Spacing="12">
+                    <Grid Style="{StaticResource RowGrid}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <FontIcon Glyph="&#xE774;" />
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock Text="Browser integration" />
+                            <TextBlock Style="{StaticResource CaptionStyle}" TextWrapping="Wrap"
+                                       Text="Lets the Haul extension for Edge, Chrome and Firefox send links and downloads to Haul, and Click'n'Load buttons on download sites put links in the link grabber. Only programs on this PC can connect." />
+                        </StackPanel>
+                        <ToggleSwitch Grid.Column="2" x:Name="BrowserToggle" OnContent="" OffContent="" MinWidth="0" Toggled="OnBrowserToggled" />
+                    </Grid>
+                    <StackPanel x:Name="BrowserPanel" Spacing="12" Margin="36,0,0,0">
+                        <TextBlock x:Name="BrowserStatus" TextWrapping="Wrap" />
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button Content="Install the extension…" Click="OnInstallExtension" />
+                        </StackPanel>
+                        <StackPanel x:Name="BrowsersPanel" Spacing="4" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
             <TextBlock Text="Remote control" Style="{StaticResource SectionHeaderStyle}" />
 
             <Border Style="{StaticResource CardStyle}">

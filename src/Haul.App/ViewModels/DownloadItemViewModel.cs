@@ -12,7 +12,6 @@ public sealed partial class DownloadItemViewModel : ObservableObject
     {
         Item = item;
         Glyph = GlyphFor(item.FileName);
-        Host = Uri.TryCreate(item.Url, UriKind.Absolute, out var uri) ? uri.Host : "";
         Refresh();
     }
 
@@ -20,7 +19,8 @@ public sealed partial class DownloadItemViewModel : ObservableObject
 
     public string Glyph { get; private set; }
 
-    public string Host { get; }
+    /// <summary>The site it downloads from; changes when it moves on to a mirror.</summary>
+    public string Host { get; private set; } = "";
 
     [ObservableProperty]
     public partial string FileName { get; set; } = "";
@@ -156,8 +156,14 @@ public sealed partial class DownloadItemViewModel : ObservableObject
             _ => "",
         };
 
+        Host = Uri.TryCreate(item.Url, UriKind.Absolute, out var uri) ? uri.Host : "";
         var connections = status == DownloadStatus.Downloading && item.ActiveConnections > 1
             ? $" · {item.ActiveConnections} connections" : "";
+        var mirrors = item.Mirrors.Count;
+        if (mirrors > 0 && status != DownloadStatus.Completed)
+        {
+            connections += $" · {mirrors} mirror{(mirrors == 1 ? "" : "s")}";
+        }
         Detail = status == DownloadStatus.Failed && item.Error is not null
             ? item.Error
             : damaged && item.VerifyMessage is not null

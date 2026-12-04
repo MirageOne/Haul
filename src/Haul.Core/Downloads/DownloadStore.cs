@@ -63,6 +63,7 @@ public sealed class DownloadStore(string path)
         Status = item.Status,
         Error = item.Error,
         Attempts = item.Attempts,
+        Mirrors = [.. item.Mirrors],
         AddedAt = item.AddedAt,
         CompletedAt = item.CompletedAt,
         ExpectedHash = item.ExpectedHash,

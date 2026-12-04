@@ -158,6 +158,7 @@
                                 <TextBlock Style="{StaticResource CaptionStyle}" TextWrapping="NoWrap">
                                     <Run Text="{x:Bind StateText, Mode=OneWay}" />
                                     <Run Text="{x:Bind DuplicateNote, Mode=OneWay}" Foreground="{ThemeResource SystemFillColorCautionBrush}" />
+                                    <Run Text="{x:Bind MirrorNote, Mode=OneWay}" />
                                     <Run Text="  " />
                                     <Run Text="{x:Bind SizeText, Mode=OneWay}" FontWeight="SemiBold" />
                                 </TextBlock>

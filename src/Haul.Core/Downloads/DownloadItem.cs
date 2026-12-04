@@ -107,6 +107,13 @@ public sealed class DownloadItem
 
     public int Attempts { get; set; }
 
+    /// <summary>Other links to the same file, tried in turn when <see cref="Url"/> fails.</summary>
+    public List<string> Mirrors { get; set; } = [];
+
+    /// <summary>How many times this run moved on to a mirror; it gives up once every source was tried.</summary>
+    [JsonIgnore]
+    public int MirrorSwitches { get; set; }
+
     public DateTimeOffset AddedAt { get; init; } = DateTimeOffset.Now;
 
     public DateTimeOffset? CompletedAt { get; set; }

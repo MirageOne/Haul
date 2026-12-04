@@ -253,6 +253,58 @@ public sealed partial class DownloadsPage : Page
 
     private void OnRowPassword(object sender, RoutedEventArgs e) => _ = AskPasswordAsync(((DownloadItemViewModel)((FrameworkElement)sender).Tag).Item);
 
+    /// <summary>Asks for other links to the same file, used when the current one fails.</summary>
+    private async Task AddMirrorsAsync(DownloadItem item)
+    {
+        var box = new TextBox
+        {
+            Header = "Links",
+            PlaceholderText = "One or more links to the same file on other sites",
+            AcceptsReturn = true,
+            TextWrapping = TextWrapping.Wrap,
+            MinHeight = 96,
+        };
+        var panel = new StackPanel { Spacing = 12, MinWidth = 400 };
+        panel.Children.Add(new TextBlock
+        {
+            Text = $"If {item.FileName} can't be downloaded from {new Uri(item.Url).Host}, Haul carries on from one of these. " +
+                "What's already downloaded is kept when the other site has the same file.",
+            TextWrapping = TextWrapping.Wrap,
+        });
+        panel.Children.Add(box);
+        if (item.Mirrors.Count > 0)
+        {
+            panel.Children.Add(new TextBlock
+            {
+                Text = "Already has: " + string.Join(", ", item.Mirrors.Select(m => new Uri(m).Host)),
+                TextWrapping = TextWrapping.Wrap,
+                Style = (Style)Application.Current.Resources["CaptionStyle"],
+            });
+        }
+
+        var dialog = new ContentDialog
+        {
+            Title = "Add mirror",
+            Content = panel,
+            PrimaryButtonText = "Add",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary,
+            IsPrimaryButtonEnabled = false,
+        };
+        box.TextChanged += (_, _) => dialog.IsPrimaryButtonEnabled = Haul.Core.Links.LinkExtractor.Extract(box.Text).Count > 0;
+
+        if (await DialogService.ShowAsync(dialog, this) != ContentDialogResult.Primary)
+        {
+            return;
+        }
+
+        var added = Manager.AddMirrors(item, Haul.Core.Links.LinkExtractor.Extract(box.Text).Select(u => u.AbsoluteUri));
+        App.MainWindow!.ShowToast(
+            added == 0 ? "No new mirrors" : $"Added {added} mirror{(added == 1 ? "" : "s")}",
+            item.Status == DownloadStatus.Failed && added > 0 ? "Resume the download to try them." : "",
+            added == 0 ? InfoBarSeverity.Informational : InfoBarSeverity.Success);
+    }
+
     /// <summary>Sets the password the downloads' archives are extracted with.</summary>
     private async Task SetPasswordAsync(List<DownloadItem> items)
     {
@@ -438,6 +490,10 @@ public sealed partial class DownloadsPage : Page
             Clipboard.SetContent(package);
         });
 
+        if (single is not null && single.Status != DownloadStatus.Completed)
+        {
+            Add(menu, "Add mirror…", "\uE71B", () => _ = AddMirrorsAsync(single));
+        }
         Add(menu, "Move to package…", "\uE8F1", () => _ = MoveToPackageAsync(items));
         if (items.Any(DownloadManager.IsArchive))
         {

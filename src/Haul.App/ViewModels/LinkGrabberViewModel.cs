@@ -84,6 +84,10 @@ public sealed partial class LinkRowViewModel : ObservableObject
 
     public bool HasPassword => !string.IsNullOrEmpty(Password);
 
+    /// <summary>" · 2 mirrors" or " · Mirror of the example.com link", or nothing.</summary>
+    [ObservableProperty]
+    public partial string MirrorNote { get; set; } = "";
+
     /// <summary>What Haul already has of this link, if anything.</summary>
     public Duplicate? Duplicate { get; private set; }
 
@@ -314,15 +318,22 @@ public sealed partial class LinkGrabberViewModel : ObservableObject
             return 0;
         }
 
-        // The redirect target only helps spot duplicates; the download resolves the link afresh when it starts.
-        AppServices.Downloads.Add(chosen.Select(r => r.ToRequest(TargetDirectory, startNow) with { ResolvedUrl = null }));
+        // One download per file: the first link of a file, with the others as its mirrors. The redirect target
+        // only helps spot duplicates; the download resolves the link afresh when it starts.
+        var files = ByFile(chosen);
+        AppServices.Downloads.Add(files.Select(links => links[0].ToRequest(TargetDirectory, startNow) with
+        {
+            ResolvedUrl = null,
+            Mirrors = [.. links.Skip(1).Select(r => r.Url)],
+            Password = links.Select(r => r.Password).FirstOrDefault(p => !string.IsNullOrEmpty(p)),
+        }));
 
         foreach (var row in chosen)
         {
             Rows.Remove(row);
         }
 
-        return chosen.Count;
+        return files.Count;
     }
 
     public void Remove(IEnumerable<LinkRowViewModel> rows)
@@ -386,15 +397,62 @@ public sealed partial class LinkGrabberViewModel : ObservableObject
         }
     }
 
+    /// <summary>
+    /// What makes two links the same file: the same name and size (once checked). Links whose size is unknown
+    /// are never taken for mirrors.
+    /// </summary>
+    private static string? MirrorKey(LinkRowViewModel row) =>
+        row.State == LinkState.Online && row.KnownSize > 0 ? row.FileName.ToLowerInvariant() + "|" + row.KnownSize : null;
+
+    /// <summary>The rows grouped by the file they point at, in list order.</summary>
+    private static List<List<LinkRowViewModel>> ByFile(IEnumerable<LinkRowViewModel> rows)
+    {
+        var files = new List<List<LinkRowViewModel>>();
+        var byKey = new Dictionary<string, List<LinkRowViewModel>>();
+        foreach (var row in rows)
+        {
+            if (MirrorKey(row) is { } key && byKey.TryGetValue(key, out var file))
+            {
+                file.Add(row);
+                continue;
+            }
+
+            file = [row];
+            files.Add(file);
+            if (MirrorKey(row) is { } newKey)
+            {
+                byKey[newKey] = file;
+            }
+        }
+        return files;
+    }
+
+    private void UpdateMirrorNotes()
+    {
+        foreach (var file in ByFile(Rows))
+        {
+            var first = file[0];
+            var others = file.Count - 1;
+            first.MirrorNote = others == 0 ? "" : $" · {others} mirror{(others == 1 ? "" : "s")}";
+            foreach (var mirror in file.Skip(1))
+            {
+                mirror.MirrorNote = $" · Mirror of the {first.Host} link";
+            }
+        }
+    }
+
     private void UpdateCounts()
     {
-        CheckedCount = Rows.Count(r => r.IsChecked && r.State != LinkState.Offline);
+        UpdateMirrorNotes();
+        var files = ByFile(Rows.Where(r => r.IsChecked && r.State != LinkState.Offline));
+        CheckedCount = files.Count;
         IsEmpty = Rows.Count == 0;
 
         var checking = Rows.Count(r => r.State == LinkState.Checking);
         var offline = Rows.Count(r => r.State == LinkState.Offline);
         var duplicates = Rows.Count(r => r.IsDuplicate);
-        var size = Rows.Where(r => r.IsChecked && r.Probe?.Size > 0).Sum(r => r.Probe!.Size);
+        // A file with mirrors downloads once, so it counts once.
+        var size = files.Select(f => f[0]).Where(r => r.Probe?.Size > 0).Sum(r => r.Probe!.Size);
         var parts = new List<string> { $"{Rows.Count} link{(Rows.Count == 1 ? "" : "s")}" };
         if (checking > 0)
         {
@@ -407,6 +465,11 @@ public sealed partial class LinkGrabberViewModel : ObservableObject
         if (duplicates > 0)
         {
             parts.Add($"{duplicates} already added");
+        }
+        var mirrors = Rows.Count(r => r.MirrorNote.StartsWith(" · Mirror of", StringComparison.Ordinal));
+        if (mirrors > 0)
+        {
+            parts.Add($"{mirrors} mirror{(mirrors == 1 ? "" : "s")}");
         }
         if (size > 0)
         {

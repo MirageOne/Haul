@@ -26,6 +26,9 @@ public sealed record DownloadRequest(string Url)
     /// <summary>The archive password to try first when extracting it.</summary>
     public string? Password { get; init; }
 
+    /// <summary>Other links to the same file, used when <see cref="Url"/> fails.</summary>
+    public IReadOnlyList<string> Mirrors { get; init; } = [];
+
     public bool Start { get; init; } = true;
 }
 
@@ -158,6 +161,7 @@ public sealed class DownloadManager : IAsyncDisposable
                     SupportsRanges = request.SupportsRanges,
                     ExpectedHash = request.ExpectedHash,
                     Password = string.IsNullOrEmpty(request.Password) ? null : request.Password,
+                    Mirrors = CleanMirrors(uri.AbsoluteUri, [], request.Mirrors),
                     Status = request.Start ? DownloadStatus.Queued : DownloadStatus.Paused,
                 };
                 _items.Add(item);
@@ -208,7 +212,8 @@ public sealed class DownloadManager : IAsyncDisposable
                 var itemKey = Duplicates.UrlKey(item.Url);
                 var itemResolved = Duplicates.UrlKey(item.ResolvedUrl);
                 if (itemKey == key || (itemResolved is not null && itemResolved == key)
-                    || (resolvedKey is not null && (itemKey == resolvedKey || itemResolved == resolvedKey)))
+                    || (resolvedKey is not null && (itemKey == resolvedKey || itemResolved == resolvedKey))
+                    || item.Mirrors.Any(m => Duplicates.UrlKey(m) is { } mirror && (mirror == key || mirror == resolvedKey)))
                 {
                     return Of(item);
                 }
@@ -257,11 +262,83 @@ public sealed class DownloadManager : IAsyncDisposable
                 item.Attempts = 0;
                 item.Verification = VerifyState.None;
                 item.VerifyMessage = null;
+                item.MirrorSwitches = 0;
             }
         }
 
         MarkChanged();
         Pump();
+    }
+
+    /// <summary>
+    /// Moves a failed download on to its next mirror; the failed link goes to the back of the list. Progress
+    /// carries over when the mirror serves a file of the same size with ranges (checked when it starts).
+    /// False once every source was tried in this run.
+    /// </summary>
+    private bool SwitchMirror(DownloadItem item)
+    {
+        lock (_gate)
+        {
+            if (item.Mirrors.Count == 0 || item.MirrorSwitches >= item.Mirrors.Count || !_items.Contains(item))
+            {
+                return false;
+            }
+
+            if (item.Verification == VerifyState.Failed)
+            {
+                // What arrived doesn't match the site's checksum: nothing of it is worth keeping.
+                TryDelete(item.PartPath);
+                item.ResetProgress();
+                item.Verification = VerifyState.None;
+                item.VerifyMessage = null;
+            }
+
+            var next = item.Mirrors[0];
+            item.Mirrors.RemoveAt(0);
+            item.Mirrors.Add(item.Url);
+            item.Url = next;
+            item.ResolvedUrl = null;
+            item.MirrorSwitches++;
+            item.Attempts = 0;
+            item.Error = null;
+            item.Status = DownloadStatus.Queued;
+        }
+
+        return true;
+    }
+
+    /// <summary>Adds other links to the same file. Returns how many were new.</summary>
+    public int AddMirrors(DownloadItem item, IEnumerable<string> urls)
+    {
+        int added;
+        lock (_gate)
+        {
+            var before = item.Mirrors.Count;
+            item.Mirrors = CleanMirrors(item.Url, item.Mirrors, urls);
+            added = item.Mirrors.Count - before;
+        }
+
+        if (added > 0)
+        {
+            MarkChanged();
+        }
+        return added;
+    }
+
+    /// <summary><paramref name="existing"/> plus the new valid http(s) links, without repeats or the main link.</summary>
+    private static List<string> CleanMirrors(string url, IEnumerable<string> existing, IEnumerable<string> added)
+    {
+        var seen = new HashSet<string?> { Duplicates.UrlKey(url) };
+        var result = new List<string>();
+        foreach (var candidate in existing.Concat(added))
+        {
+            if (Uri.TryCreate(candidate, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https"
+                && seen.Add(Duplicates.UrlKey(uri)))
+            {
+                result.Add(uri.AbsoluteUri);
+            }
+        }
+        return result;
     }
 
     public void Pause(DownloadItem item)
@@ -639,6 +716,7 @@ public sealed class DownloadManager : IAsyncDisposable
 
             item.Status = DownloadStatus.Completed;
             item.CompletedAt = DateTimeOffset.Now;
+            item.MirrorSwitches = 0;
             item.BytesPerSecond = 0;
             Completed?.Invoke(this, item);
             AfterDownload(item);
@@ -658,13 +736,18 @@ public sealed class DownloadManager : IAsyncDisposable
             item.Status = DownloadStatus.Failed;
             item.BytesPerSecond = 0;
 
+            // A source that keeps failing (or can't serve the file at all) gives way to the next mirror.
             var retry = ex is not PermanentDownloadException && item.Attempts <= settings.AutoRetries;
             if (retry)
             {
                 _ = RetryLaterAsync(item, TimeSpan.FromSeconds(5 * item.Attempts));
             }
-            else
+            else if (!SwitchMirror(item))
             {
+                if (item.Mirrors.Count > 0)
+                {
+                    item.Error += $" (Tried all {item.Mirrors.Count + 1} sources.)";
+                }
                 Failed?.Invoke(this, item);
             }
         }

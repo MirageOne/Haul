@@ -18,6 +18,10 @@ JDownloader's workflow (link grabber → queue → post-processing) and reimagin
   http/https or after a redirect) already in your list or downloaded, the same file name and size from another site,
   or a file of that name and size already in the folder it would be saved to. Tick one to download it anyway, or
   remove them all from the ⋯ menu.
+- **Mirrors.** Links to the same file on different sites (same name and size) become one download, with the others as
+  mirrors; add more later with right-click > Add mirror. When a link fails for good, or keeps failing after its
+  retries, Haul moves on to the next mirror and carries on from where it stopped if that site has the same file
+  (otherwise it starts that file over). It fails only once every source was tried.
 - **Plugins.** Links are run through plugins before they're checked: a GitHub release becomes its files (verified
   against GitHub's SHA-256), a GitHub file view becomes the raw file, a repository becomes a ZIP of its code, Dropbox and
   Google Drive share links download the file, a server's "Index of" folder becomes its files, and any other web page

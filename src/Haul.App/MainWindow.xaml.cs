@@ -315,6 +315,27 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    /// <summary>Links sent from the remote-control page: checked, then started.</summary>
+    public void AddRemoteLinks(string text)
+    {
+        var added = Grabber.AddJob(new LinkJob(text), autoStart: true);
+        if (added == 0)
+        {
+            return;
+        }
+
+        var title = $"{added} link{(added == 1 ? "" : "s")} from remote control";
+        const string message = "They start downloading once they're checked.";
+        if (AppWindow.IsVisible)
+        {
+            ShowToast(title, message);
+        }
+        else
+        {
+            NotificationService.ShowInfo(title, message);
+        }
+    }
+
     /// <summary>Adds what was dropped on the window: link list files, a link, or text with links.</summary>
     public async Task AddDroppedAsync(DataPackageView data)
     {

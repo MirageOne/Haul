@@ -9,5 +9,6 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Haul.Core.Tests" />
+    <EmbeddedResource Include="Remote/remote.html" />
   </ItemGroup>
 </Project>

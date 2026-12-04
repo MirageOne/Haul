@@ -37,6 +37,17 @@ public sealed class HaulSettings
 
     public bool ResumeOnStartup { get; set; } = true;
 
+    /// <summary>Serve the remote-control page and API.</summary>
+    public bool RemoteEnabled { get; set; }
+
+    public int RemotePort { get; set; } = Remote.RemoteControl.DefaultPort;
+
+    /// <summary>Let devices on the home network in, not just this PC.</summary>
+    public bool RemoteAllowNetwork { get; set; } = true;
+
+    /// <summary>The remote-control access key, encrypted for the Windows account (DPAPI).</summary>
+    public string? RemoteKeyProtected { get; set; }
+
     /// <summary>Closing the window keeps Haul running in the notification area.</summary>
     public bool CloseToTray { get; set; } = true;
 
@@ -110,6 +121,7 @@ public sealed class SettingsStore
         next.ConnectionsPerDownload = Math.Clamp(next.ConnectionsPerDownload, 1, 32);
         next.SpeedLimitKBps = Math.Max(0, next.SpeedLimitKBps);
         next.AutoRetries = Math.Clamp(next.AutoRetries, 0, 20);
+        next.RemotePort = Math.Clamp(next.RemotePort, 1024, 65535);
         Current = next;
         AtomicFile.WriteAllText(_path, JsonSerializer.Serialize(next, Json));
         Changed?.Invoke(this, EventArgs.Empty);

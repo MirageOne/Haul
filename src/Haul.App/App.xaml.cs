@@ -52,5 +52,8 @@ public partial class App : Application
         Services.FolderWatchService.FileFound += (name, jobs, error) =>
             MainWindow.DispatcherQueue.TryEnqueue(() => MainWindow.AddWatchedFile(name, jobs, error));
         Services.FolderWatchService.Initialize();
+
+        Services.RemoteService.Initialize(text =>
+            MainWindow.DispatcherQueue.TryEnqueue(() => MainWindow.AddRemoteLinks(text)));
     }
 }

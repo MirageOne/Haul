@@ -23,7 +23,10 @@ public sealed partial class SettingsPage : Page
         BuildPasswords();
         BuildRules();
         BuildScripts();
+        ShowRemote();
         AppServices.Settings.Changed += OnSettingsChanged;
+        RemoteService.StatusChanged += OnRemoteStatusChanged;
+        Unloaded += (_, _) => RemoteService.StatusChanged -= OnRemoteStatusChanged;
         Unloaded += (_, _) => AppServices.Settings.Changed -= OnSettingsChanged;
         AppServices.Passwords.Changed += OnPasswordsChanged;
         Unloaded += (_, _) => AppServices.Passwords.Changed -= OnPasswordsChanged;
@@ -39,6 +42,7 @@ public sealed partial class SettingsPage : Page
         _loading = false;
         BuildRules();
         BuildScripts();
+        ShowRemote();
     });
 
     private static string DescribeAction(ScheduleRule rule) => rule.Action switch
@@ -199,6 +203,112 @@ public sealed partial class SettingsPage : Page
             s.Schedule.RemoveAll(r => r.Id == rule.Id);
             s.Schedule.Add(rule);
         });
+    }
+
+    private bool _showKey;
+
+    private void OnRemoteStatusChanged(object? sender, EventArgs e) => DispatcherQueue.TryEnqueue(ShowRemote);
+
+    private void ShowRemote()
+    {
+        var s = AppServices.Settings.Current;
+        var loading = _loading;
+        _loading = true;
+        RemoteToggle.IsOn = s.RemoteEnabled;
+        RemotePortBox.Value = s.RemotePort;
+        RemoteNetworkBox.IsChecked = s.RemoteAllowNetwork;
+        _loading = loading;
+
+        RemotePanel.Visibility = s.RemoteEnabled ? Visibility.Visible : Visibility.Collapsed;
+        var key = RemoteService.Key;
+        RemoteKeyText.Text = _showKey ? key : key.Length > 4 ? "••••-••••-••••-" + key[^4..] : "";
+        RemoteShowKeyButton.Content = _showKey ? "Hide" : "Show";
+
+        if (!s.RemoteEnabled)
+        {
+            return;
+        }
+
+        if (RemoteService.Error is { } error)
+        {
+            RemoteStatus.Text = "Couldn't start: " + error;
+        }
+        else if (RemoteService.Port is not { } port)
+        {
+            RemoteStatus.Text = "Starting…";
+        }
+        else if (!s.RemoteAllowNetwork)
+        {
+            RemoteStatus.Text = $"On. Open http://localhost:{port} in a browser on this PC.";
+        }
+        else
+        {
+            var addresses = Core.Remote.RemoteControl.LocalAddresses();
+            RemoteStatus.Text = addresses.Count == 0
+                ? $"On, on port {port}. This PC doesn't seem to be on a home network right now."
+                : $"On. Open {string.Join(" or ", addresses.Select(a => $"http://{a}:{port}"))} on your phone (on the same Wi-Fi). "
+                  + "If Windows asks whether to allow Haul on private networks, allow it.";
+        }
+    }
+
+    private void OnRemoteToggled(object sender, RoutedEventArgs e)
+    {
+        if (_loading)
+        {
+            return;
+        }
+        if (RemoteToggle.IsOn)
+        {
+            RemoteService.MakeKey();
+        }
+        AppServices.Settings.Update(s => s.RemoteEnabled = RemoteToggle.IsOn);
+        ShowRemote();
+    }
+
+    private void OnRemotePortChanged(NumberBox sender, NumberBoxValueChangedEventArgs args)
+    {
+        if (_loading || double.IsNaN(sender.Value) || (int)sender.Value == AppServices.Settings.Current.RemotePort)
+        {
+            return;
+        }
+        AppServices.Settings.Update(s => s.RemotePort = (int)sender.Value);
+    }
+
+    private void OnRemoteNetworkClick(object sender, RoutedEventArgs e) =>
+        AppServices.Settings.Update(s => s.RemoteAllowNetwork = RemoteNetworkBox.IsChecked == true);
+
+    private void OnShowRemoteKey(object sender, RoutedEventArgs e)
+    {
+        _showKey = !_showKey;
+        ShowRemote();
+    }
+
+    private void OnCopyRemoteLink(object sender, RoutedEventArgs e)
+    {
+        var s = AppServices.Settings.Current;
+        var host = s.RemoteAllowNetwork ? Core.Remote.RemoteControl.LocalAddresses().FirstOrDefault() ?? "localhost" : "localhost";
+        var package = new Windows.ApplicationModel.DataTransfer.DataPackage();
+        package.SetText($"http://{host}:{s.RemotePort}/#key={RemoteService.Key}");
+        Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
+        RemoteStatus.Text = "Link copied. Anyone with it can control Haul, so only share it with your own devices.";
+    }
+
+    private async void OnNewRemoteKey(object sender, RoutedEventArgs e)
+    {
+        var dialog = new ContentDialog
+        {
+            Title = "Make a new access key?",
+            Content = "Devices using the current key are signed out and need the new one.",
+            PrimaryButtonText = "New key",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Close,
+        };
+        if (await DialogService.ShowAsync(dialog, this) == ContentDialogResult.Primary)
+        {
+            RemoteService.MakeKey(replace: true);
+            _showKey = true;
+            ShowRemote();
+        }
     }
 
     private void BuildScripts()

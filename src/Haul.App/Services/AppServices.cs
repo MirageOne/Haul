@@ -62,6 +62,7 @@ public static class AppServices
         FinishActions.Shutdown();
         SchedulerService.Shutdown();
         FolderWatchService.Shutdown();
+        RemoteService.Shutdown();
         Scripts.Dispose();
         // Stop transfers and save resume points; bounded so closing never hangs.
         Task.Run(async () => await Downloads.DisposeAsync()).Wait(TimeSpan.FromSeconds(4));

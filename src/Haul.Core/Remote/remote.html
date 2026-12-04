@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Haul</title>
+<style>
+  :root {
+    --bg: #f3f3f3; --card: #ffffff; --text: #1a1a1a; --muted: #616161; --line: #e0e0e0;
+    --accent: #005fb8; --accent-text: #ffffff; --bad: #c42b1c; --good: #0f7b0f; --track: #e6e6e6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #202020; --card: #2b2b2b; --text: #f0f0f0; --muted: #a8a8a8; --line: #3a3a3a;
+      --accent: #60cdff; --accent-text: #000000; --bad: #ff99a4; --good: #6ccb5f; --track: #3d3d3d;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.4 "Segoe UI Variable", "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 16px; }
+  header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+  h1 { font-size: 22px; font-weight: 600; margin: 0; flex: 1; }
+  .speed { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 12px; margin-bottom: 12px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  button, select { font: inherit; border-radius: 4px; border: 1px solid var(--line); background: var(--card); color: var(--text); padding: 6px 12px; min-height: 36px; }
+  button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+  button.icon { min-width: 36px; padding: 6px 8px; }
+  button:disabled { opacity: .5; }
+  textarea, input { font: inherit; width: 100%; border-radius: 4px; border: 1px solid var(--line); background: var(--bg); color: var(--text); padding: 8px; }
+  textarea { min-height: 72px; resize: vertical; }
+  .grow { flex: 1; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .bad { color: var(--bad); }
+  .item { padding: 10px 0; border-top: 1px solid var(--line); display: flex; gap: 8px; align-items: center; }
+  .item:first-child { border-top: 0; }
+  .item .info { flex: 1; min-width: 0; }
+  .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bar { height: 4px; background: var(--track); border-radius: 2px; margin: 6px 0 4px; overflow: hidden; }
+  .bar > div { height: 100%; background: var(--accent); }
+  .bar.done > div { background: var(--good); }
+  .bar.failed > div { background: var(--bad); }
+  .tabs { display: flex; gap: 4px; margin-bottom: 8px; flex-wrap: wrap; }
+  .tabs button { border: 0; background: transparent; }
+  .tabs button.on { background: var(--bg); font-weight: 600; }
+  #login { max-width: 420px; margin: 15vh auto 0; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <section id="login" class="card" hidden>
+    <h1>Haul</h1>
+    <p class="muted">Enter the access key shown in Haul under Settings &gt; Remote control.</p>
+    <form id="loginForm" class="row">
+      <input id="keyInput" class="grow" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX" aria-label="Access key">
+      <button class="primary" type="submit">Connect</button>
+    </form>
+    <p id="loginError" class="bad" hidden></p>
+  </section>
+
+  <section id="app" hidden>
+    <header>
+      <h1>Haul</h1>
+      <span id="speed" class="speed"></span>
+    </header>
+
+    <div class="card">
+      <form id="addForm">
+        <textarea id="links" placeholder="Paste links or any text with links" aria-label="Links"></textarea>
+        <div class="row" style="margin-top:8px">
+          <span id="addResult" class="muted grow"></span>
+          <button class="primary" type="submit">Download</button>
+        </div>
+      </form>
+    </div>
+
+    <div class="card">
+      <div class="row" style="margin-bottom:8px">
+        <button id="startAll" type="button">Start all</button>
+        <button id="pauseAll" type="button">Pause all</button>
+        <span class="grow"></span>
+        <label class="muted" for="limit">Speed limit</label>
+        <select id="limit">
+          <option value="0">Unlimited</option>
+          <option value="256">256 KB/s</option>
+          <option value="512">512 KB/s</option>
+          <option value="1024">1 MB/s</option>
+          <option value="2048">2 MB/s</option>
+          <option value="5120">5 MB/s</option>
+          <option value="10240">10 MB/s</option>
+        </select>
+      </div>
+      <p id="held" class="muted" hidden>Downloads are on hold by the schedule. Start all to carry on now.</p>
+      <div class="tabs" role="tablist">
+        <button type="button" data-filter="all" class="on">All</button>
+        <button type="button" data-filter="active">In progress</button>
+        <button type="button" data-filter="done">Finished</button>
+        <button type="button" data-filter="failed">Failed</button>
+      </div>
+      <div id="list"></div>
+      <p id="empty" class="muted" hidden>Nothing here.</p>
+      <p id="error" class="bad" hidden></p>
+    </div>
+  </section>
+</main>
+<script>
+"use strict";
+(() => {
+  const $ = id => document.getElementById(id);
+  let key = localStorage.getItem("haulKey") || "";
+  let filter = "all";
+  let timer = 0;
+  let limitBusy = false;
+
+  // A link from Haul can carry the key after # (never sent to the server); keep it and tidy the address bar.
+  const fromLink = new URLSearchParams(location.hash.slice(1)).get("key");
+  if (fromLink) {
+    key = fromLink;
+    localStorage.setItem("haulKey", key);
+    history.replaceState(null, "", location.pathname);
+  }
+
+  function size(bytes) {
+    if (bytes < 0) return "?";
+    const units = ["B", "KB", "MB", "GB", "TB"];
+    let i = 0;
+    while (bytes >= 1024 && i < units.length - 1) { bytes /= 1024; i++; }
+    return (i === 0 ? bytes : bytes.toFixed(bytes < 10 ? 2 : bytes < 100 ? 1 : 0)) + " " + units[i];
+  }
+
+  async function api(method, path, body) {
+    const response = await fetch("/api/" + path, {
+      method,
+      headers: Object.assign({ "Authorization": "Bearer " + key }, body ? { "Content-Type": "application/json" } : {}),
+      body: body ? JSON.stringify(body) : undefined,
+      cache: "no-store",
+    });
+    if (response.status === 401 || response.status === 429) {
+      const message = await response.text();
+      logout(message);
+      throw new Error(message);
+    }
+    if (!response.ok) throw new Error(await response.text());
+    return response.status === 200 || response.status === 202 ? response.json() : null;
+  }
+
+  function logout(message) {
+    clearTimeout(timer);
+    key = "";
+    localStorage.removeItem("haulKey");
+    $("app").hidden = true;
+    $("login").hidden = false;
+    $("loginError").textContent = message || "";
+    $("loginError").hidden = !message;
+  }
+
+  const active = s => ["Connecting", "Downloading", "Verifying", "Extracting", "Queued"].includes(s);
+  const shown = d => filter === "all" || (filter === "active" && (active(d.status) || d.status === "Paused"))
+    || (filter === "done" && d.status === "Completed") || (filter === "failed" && d.status === "Failed");
+
+  function describe(d) {
+    const part = d.total > 0 ? size(d.received) + " of " + size(d.total) : size(d.received);
+    switch (d.status) {
+      case "Downloading": return part + (d.speed > 0 ? " · " + size(d.speed) + "/s" : "");
+      case "Connecting": return "Connecting…";
+      case "Queued": return "Waiting · " + part;
+      case "Paused": return "Paused · " + part;
+      case "Failed": return d.error || "Failed";
+      case "Completed":
+        return size(Math.max(d.total, d.received)) + (d.extraction === "Extracted" ? " · Extracted" : d.extraction === "Extracting" ? " · Extracting…" : "");
+      default: return d.status;
+    }
+  }
+
+  function button(label, title, onClick, primary) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "icon" + (primary ? " primary" : "");
+    b.textContent = label;
+    b.title = title;
+    b.setAttribute("aria-label", title);
+    b.addEventListener("click", async () => {
+      b.disabled = true;
+      try { await onClick(); await refresh(); } catch (e) { showError(e); } finally { b.disabled = false; }
+    });
+    return b;
+  }
+
+  function showError(e) {
+    $("error").textContent = e && e.message ? e.message : String(e);
+    $("error").hidden = false;
+  }
+
+  function render(state) {
+    $("speed").textContent = state.speed > 0 ? "↓ " + size(state.speed) + "/s" : "";
+    $("held").hidden = !state.held;
+    if (!limitBusy) {
+      const limit = $("limit");
+      const value = String(state.speedLimitKBps);
+      if (![...limit.options].some(o => o.value === value)) {
+        const o = document.createElement("option");
+        o.value = value;
+        o.textContent = size(state.speedLimitKBps * 1024) + "/s";
+        limit.appendChild(o);
+      }
+      limit.value = value;
+    }
+
+    const list = $("list");
+    list.replaceChildren();
+    const items = state.downloads.filter(shown);
+    for (const d of items) {
+      const row = document.createElement("div");
+      row.className = "item";
+      const info = document.createElement("div");
+      info.className = "info";
+      const name = document.createElement("div");
+      name.className = "name";
+      name.textContent = d.name;
+      name.title = d.package ? d.package + " / " + d.name : d.name;
+      const bar = document.createElement("div");
+      bar.className = "bar" + (d.status === "Completed" ? " done" : d.status === "Failed" ? " failed" : "");
+      const fill = document.createElement("div");
+      const percent = d.status === "Completed" ? 100 : d.total > 0 ? Math.min(100, 100 * d.received / d.total) : 0;
+      fill.style.width = percent.toFixed(1) + "%";
+      bar.appendChild(fill);
+      const detail = document.createElement("div");
+      detail.className = "muted" + (d.status === "Failed" ? " bad" : "");
+      detail.textContent = describe(d);
+      info.append(name, bar, detail);
+      row.appendChild(info);
+
+      if (d.status === "Paused" || d.status === "Failed") {
+        row.appendChild(button("▶", "Resume " + d.name, () => api("POST", "downloads/" + d.id + "/start")));
+      } else if (active(d.status) && d.status !== "Extracting" && d.status !== "Verifying") {
+        row.appendChild(button("❚❚", "Pause " + d.name, () => api("POST", "downloads/" + d.id + "/pause")));
+      }
+      row.appendChild(button("✕", "Remove " + d.name + " from the list (the file stays)", async () => {
+        if (confirm("Remove " + d.name + " from the list? Files on the PC stay.")) {
+          await api("POST", "downloads/" + d.id + "/remove");
+        }
+      }));
+      list.appendChild(row);
+    }
+    $("empty").hidden = items.length > 0;
+  }
+
+  async function refresh() {
+    clearTimeout(timer);
+    try {
+      render(await api("GET", "state"));
+      $("error").hidden = true;
+    } catch (e) {
+      if (!key) return;
+      showError(e.message === "Failed to fetch" ? "Can't reach Haul. Is the PC on and Haul running?" : e);
+    }
+    if (key && document.visibilityState === "visible") timer = setTimeout(refresh, 2000);
+  }
+
+  function start() {
+    $("login").hidden = true;
+    $("app").hidden = false;
+    refresh();
+  }
+
+  $("loginForm").addEventListener("submit", e => {
+    e.preventDefault();
+    key = $("keyInput").value.trim();
+    if (!key) return;
+    localStorage.setItem("haulKey", key);
+    $("keyInput").value = "";
+    start();
+  });
+
+  $("addForm").addEventListener("submit", async e => {
+    e.preventDefault();
+    const text = $("links").value;
+    if (!text.trim()) return;
+    try {
+      const result = await api("POST", "links", { text });
+      $("links").value = "";
+      $("addResult").textContent = result.links + " link" + (result.links === 1 ? "" : "s") + " sent: they start once checked.";
+      setTimeout(refresh, 1500);
+    } catch (err) {
+      $("addResult").textContent = err.message;
+    }
+  });
+
+  $("startAll").addEventListener("click", () => api("POST", "start-all").then(refresh, showError));
+  $("pauseAll").addEventListener("click", () => api("POST", "pause-all").then(refresh, showError));
+  $("limit").addEventListener("focus", () => { limitBusy = true; });
+  $("limit").addEventListener("blur", () => { limitBusy = false; });
+  $("limit").addEventListener("change", () => {
+    limitBusy = false;
+    api("POST", "speed-limit", { kBps: Number($("limit").value) }).then(refresh, showError);
+  });
+
+  for (const tab of document.querySelectorAll(".tabs button")) {
+    tab.addEventListener("click", () => {
+      filter = tab.dataset.filter;
+      for (const t of document.querySelectorAll(".tabs button")) t.classList.toggle("on", t === tab);
+      refresh();
+    });
+  }
+
+  document.addEventListener("visibilitychange", () => { if (key && document.visibilityState === "visible") refresh(); });
+
+  if (key) start(); else logout("");
+})();
+</script>
+</body>
+</html>

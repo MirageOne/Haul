@@ -208,6 +208,42 @@
                 </StackPanel>
             </Border>
 
+            <TextBlock Text="Remote control" Style="{StaticResource SectionHeaderStyle}" />
+
+            <Border Style="{StaticResource CardStyle}">
+                <StackPanel Spacing="12">
+                    <Grid Style="{StaticResource RowGrid}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <FontIcon Glyph="&#xE8EA;" />
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock Text="Control Haul from your phone or another computer" />
+                            <TextBlock Style="{StaticResource CaptionStyle}" TextWrapping="Wrap"
+                                       Text="Add links and see, pause or resume downloads from a web browser. Needs the access key below; only devices on your home network can connect." />
+                        </StackPanel>
+                        <ToggleSwitch Grid.Column="2" x:Name="RemoteToggle" OnContent="" OffContent="" MinWidth="0" Toggled="OnRemoteToggled" />
+                    </Grid>
+                    <StackPanel x:Name="RemotePanel" Spacing="12" Margin="36,0,0,0">
+                        <TextBlock x:Name="RemoteStatus" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <TextBlock Text="Access key" VerticalAlignment="Center" Width="96" />
+                            <TextBlock x:Name="RemoteKeyText" VerticalAlignment="Center" FontFamily="Consolas" IsTextSelectionEnabled="True" MinWidth="170" />
+                            <Button x:Name="RemoteShowKeyButton" Content="Show" Click="OnShowRemoteKey" />
+                            <Button Content="Copy link" Click="OnCopyRemoteLink" ToolTipService.ToolTip="Copy the address with the key, to open on another device" />
+                            <Button Content="New key" Click="OnNewRemoteKey" ToolTipService.ToolTip="Make a new key; devices using the old one have to enter the new one" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <TextBlock Text="Port" VerticalAlignment="Center" Width="96" />
+                            <NumberBox x:Name="RemotePortBox" Minimum="1024" Maximum="65535" SpinButtonPlacementMode="Compact" Width="140" ValueChanged="OnRemotePortChanged" />
+                        </StackPanel>
+                        <CheckBox x:Name="RemoteNetworkBox" Content="Allow other devices on my network (not only this PC)" Click="OnRemoteNetworkClick" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
             <TextBlock Text="Event scripts" Style="{StaticResource SectionHeaderStyle}" />
 
             <Border Style="{StaticResource CardStyle}">

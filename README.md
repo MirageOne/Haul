@@ -73,6 +73,13 @@ JDownloader's workflow (link grabber → queue → post-processing) and reimagin
   before it's extracted. A file that doesn't match shows as Damaged, isn't extracted, and gets a notification;
   right-click it and choose Download again. Checksums a site publishes (like GitHub's) are checked the same way, and
   "Check file" checks again later. Can be turned off in Settings.
+- **Remote control.** Turn it on in Settings and open the address it shows on your phone (same Wi-Fi) to paste links,
+  which are checked and started, and to see, pause, resume or remove downloads, start or pause everything, and set the
+  speed limit. Every request needs the access key (or open the link "Copy link" makes, which carries it); five wrong
+  keys shut a device out for ten minutes. Only this PC and devices on your home network can connect, never the internet;
+  it can also be limited to this PC. There's a JSON API at `/api/` (`GET state`, `POST links`, `POST start-all`,
+  `POST pause-all`, `POST speed-limit`, `POST downloads/{id}/start|pause|remove`, with `Authorization: Bearer <key>`).
+  It's plain HTTP, so use it on networks you trust.
 - **Event scripts.** Run a program or script of your own (`.exe`, `.bat`, `.cmd`, `.ps1`) when a download finishes
   or fails, an archive is extracted, a whole package is done (downloaded, checked and extracted), or everything is.
   Its arguments can use `{file}`, `{name}`, `{folder}`, `{url}`, `{package}`, `{size}`, `{extracted}`, `{error}` and
@@ -112,7 +119,7 @@ Make a portable single-file `Haul.exe` (in `artifacts\`):
 
 | Path | What's there |
 | --- | --- |
-| `src/Haul.Core` | UI-free engine: `SegmentedDownloader`, `DownloadManager` (queue, retries, persistence, extraction), `FastConnect`, `LinkExtractor`, `LinkProbe`, `Archives/` (`ArchiveExtractor`, `ArchiveNames`, `PasswordStore`), `Checksums/` (`ChecksumFile`, `FileHash`), `Plugins/` (`ILinkPlugin`, `IPagePlugin`, built-ins), `Accounts/`, settings |
+| `src/Haul.Core` | UI-free engine: `SegmentedDownloader`, `DownloadManager` (queue, retries, persistence, extraction), `FastConnect`, `LinkExtractor`, `LinkProbe`, `Archives/` (`ArchiveExtractor`, `ArchiveNames`, `PasswordStore`), `Checksums/` (`ChecksumFile`, `FileHash`), `Plugins/` (`ILinkPlugin`, `IPagePlugin`, built-ins), `Accounts/`, `Remote/` (`MiniHttpServer`, `RemoteControl`, the phone page), `Scripts/` (`ScriptRunner`), settings |
 | `src/Haul.App` | WinUI 3 app: Downloads, Link grabber and Settings pages, view models, clipboard and notification services |
 | `tests/Haul.Core.Tests` | Engine tests against an in-memory HTTP server that can drop connections, refuse ranges and limit connections |
 | `tools/make-icon.ps1` | Regenerates the app icon |

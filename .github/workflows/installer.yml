@@ -33,8 +33,14 @@ jobs:
           if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "$env:TAG isn't a version tag." }
           "VERSION=$version" >> $env:GITHUB_ENV
           New-Item -ItemType Directory -Force release | Out-Null
-          gh release download $env:TAG --repo $env:GITHUB_REPOSITORY --dir release --pattern "Haul-$version-x64.exe" --pattern "Haul-$version-x64.exe.sha256"
-          if ($LASTEXITCODE) { throw "Couldn't download the release's files." }
+          # release.ps1 publishes once the files are up, but a release made another way may still be uploading them.
+          for ($i = 1; ; $i++) {
+            gh release download $env:TAG --repo $env:GITHUB_REPOSITORY --dir release --clobber --pattern "Haul-$version-x64.exe" --pattern "Haul-$version-x64.exe.sha256"
+            if (-not $LASTEXITCODE -and (Test-Path "release\Haul-$version-x64.exe.sha256")) { break }
+            if ($i -ge 20) { throw "The release has no Haul-$version-x64.exe and .sha256 to build the setup from." }
+            Write-Host "Waiting for the release's files ($i)..."
+            Start-Sleep -Seconds 60
+          }
           $expected = ((Get-Content "release\Haul-$version-x64.exe.sha256" -Raw) -split '\s+')[0].ToLowerInvariant()
           $actual = (Get-FileHash "release\Haul-$version-x64.exe" -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($actual -ne $expected) { throw "Haul-$version-x64.exe doesn't match its checksum." }

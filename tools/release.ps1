@@ -64,7 +64,9 @@ Invoke-Git push origin $tag
 
 # 4. The release, with its files
 $headers = @{ Authorization = "Bearer $token"; Accept = "application/vnd.github+json"; "X-GitHub-Api-Version" = "2022-11-28" }
-$body = @{ tag_name = $tag; name = "Haul $Version"; body = $Notes; draft = $false; prerelease = $false } | ConvertTo-Json
+# Made as a draft and published once its files are up: publishing starts the setup workflow (which needs the exe),
+# and the updater never sees a release whose files are still uploading.
+$body = @{ tag_name = $tag; name = "Haul $Version"; body = $Notes; draft = $true; prerelease = $false } | ConvertTo-Json
 $release = Invoke-RestMethod -Method Post -Uri "https://api.github.com/repos/$Repository/releases" -Headers $headers -Body ([Text.Encoding]::UTF8.GetBytes($body)) -ContentType "application/json; charset=utf-8"
 foreach ($file in $files) {
     $name = [Uri]::EscapeDataString((Split-Path $file -Leaf))
@@ -72,4 +74,6 @@ foreach ($file in $files) {
     Invoke-RestMethod -Method Post -Uri $upload -Headers $headers -InFile $file -ContentType "application/octet-stream" | Out-Null
     Write-Host "Uploaded $(Split-Path $file -Leaf)"
 }
-Write-Host "`nReleased: $($release.html_url)" -ForegroundColor Green
+$published = Invoke-RestMethod -Method Patch -Uri $release.url -Headers $headers -Body '{"draft":false}' -ContentType "application/json"
+Write-Host "`nReleased: $($published.html_url)" -ForegroundColor Green
+Write-Host "GitHub Actions now adds the setup to it (Actions > Installer)."

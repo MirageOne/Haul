@@ -1,0 +1,975 @@
+using System.Net;
+using Haul.Core.Archives;
+using Haul.Core.Settings;
+using Haul.Core.Util;
+
+namespace Haul.Core.Downloads;
+
+public sealed record DownloadRequest(string Url)
+{
+    public string? FileName { get; init; }
+
+    /// <summary>Folder to save into; the settings' download folder when null.</summary>
+    public string? Directory { get; init; }
+
+    public string Package { get; init; } = "";
+
+    public long Size { get; init; } = -1;
+
+    public bool SupportsRanges { get; init; }
+
+    public string? ResolvedUrl { get; init; }
+
+    public string? ExpectedHash { get; init; }
+
+    public bool Start { get; init; } = true;
+}
+
+/// <summary>
+/// The download queue: runs up to N downloads at once, retries failures, saves progress so it
+/// resumes after a restart, and post-processes finished files.
+/// </summary>
+public sealed class DownloadManager : IAsyncDisposable
+{
+    private readonly Lock _gate = new();
+    private readonly List<DownloadItem> _items = [];
+    private readonly Dictionary<Guid, CancellationTokenSource> _running = [];
+    private readonly Dictionary<Guid, long> _lastReceived = [];
+    private readonly SegmentedDownloader _downloader;
+    private readonly DownloadStore _store;
+    private readonly Func<HaulSettings> _settings;
+    private readonly CancellationTokenSource _shutdown = new();
+    private readonly Task _ticker;
+    private volatile bool _dirty;
+
+    private readonly HashSet<string> _extracting = [];
+    private readonly SemaphoreSlim _extractGate = new(1, 1);
+
+    public DownloadManager(HttpClient http, DownloadStore store, Func<HaulSettings> settings, PasswordStore? passwords = null)
+    {
+        _store = store;
+        _settings = settings;
+        Passwords = passwords ?? new PasswordStore(null);
+        _downloader = new SegmentedDownloader(http, Limiter);
+        _ticker = TickAsync(_shutdown.Token);
+    }
+
+    public BandwidthLimiter Limiter { get; } = new();
+
+    /// <summary>Passwords tried on encrypted archives.</summary>
+    public PasswordStore Passwords { get; }
+
+    /// <summary>Raised on a worker thread when an archive (set) was extracted. The item is its first part.</summary>
+    public event EventHandler<DownloadItem>? Extracted;
+
+    /// <summary>Raised on a worker thread when an archive could not be extracted or needs a password.</summary>
+    public event EventHandler<DownloadItem>? ExtractionFailed;
+
+    /// <summary>Raised on a worker thread when items are added, removed or change status.</summary>
+    public event EventHandler? ListChanged;
+
+    /// <summary>Raised on a worker thread when a download finishes successfully.</summary>
+    public event EventHandler<DownloadItem>? Completed;
+
+    /// <summary>Raised on a worker thread when a download fails for good.</summary>
+    public event EventHandler<DownloadItem>? Failed;
+
+    public double TotalBytesPerSecond { get; private set; }
+
+    public IReadOnlyList<DownloadItem> Items
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return [.. _items];
+            }
+        }
+    }
+
+    public void Load()
+    {
+        var resume = _settings().ResumeOnStartup;
+        lock (_gate)
+        {
+            foreach (var item in _store.Load())
+            {
+                if (item.Status == DownloadStatus.Extracting)
+                {
+                    // Saved by an older version mid-extraction: the download itself is done.
+                    item.Status = DownloadStatus.Completed;
+                    item.Extraction = ExtractState.Waiting;
+                }
+                else if (item.IsActive || item.Status == DownloadStatus.Queued)
+                {
+                    item.Status = resume ? DownloadStatus.Queued : DownloadStatus.Paused;
+                }
+
+                if (item.Extraction == ExtractState.Extracting)
+                {
+                    item.Extraction = ExtractState.Waiting; // interrupted: start over
+                }
+                _items.Add(item);
+            }
+        }
+
+        Pump();
+        ResumeWaitingExtractions();
+    }
+
+    public IReadOnlyList<DownloadItem> Add(IEnumerable<DownloadRequest> requests)
+    {
+        var settings = _settings();
+        var added = new List<DownloadItem>();
+        lock (_gate)
+        {
+            foreach (var request in requests)
+            {
+                if (!Uri.TryCreate(request.Url, UriKind.Absolute, out var uri))
+                {
+                    continue;
+                }
+
+                var directory = request.Directory ?? settings.DownloadDirectory;
+                if (settings.SubfolderPerPackage && request.Directory is null && !string.IsNullOrWhiteSpace(request.Package))
+                {
+                    directory = Path.Combine(directory, FileNames.Sanitize(request.Package));
+                }
+
+                var name = FileNames.Sanitize(request.FileName ?? FileNames.FromUrl(uri), uri.Host);
+                name = FileNames.MakeUnique(directory, name, IsPathTaken);
+
+                var item = new DownloadItem
+                {
+                    Url = uri.AbsoluteUri,
+                    ResolvedUrl = request.ResolvedUrl,
+                    FileName = name,
+                    Directory = directory,
+                    Package = request.Package,
+                    TotalBytes = request.Size,
+                    SupportsRanges = request.SupportsRanges,
+                    ExpectedHash = request.ExpectedHash,
+                    Status = request.Start ? DownloadStatus.Queued : DownloadStatus.Paused,
+                };
+                _items.Add(item);
+                added.Add(item);
+            }
+        }
+
+        MarkChanged();
+        Pump();
+        return added;
+    }
+
+    public void Start(DownloadItem item)
+    {
+        lock (_gate)
+        {
+            if (item.Status is DownloadStatus.Paused or DownloadStatus.Failed)
+            {
+                item.Status = DownloadStatus.Queued;
+                item.Error = null;
+                item.Attempts = 0;
+            }
+        }
+
+        MarkChanged();
+        Pump();
+    }
+
+    public void Pause(DownloadItem item)
+    {
+        CancellationTokenSource? cts;
+        lock (_gate)
+        {
+            if (item.Status is DownloadStatus.Completed or DownloadStatus.Failed)
+            {
+                return;
+            }
+
+            item.Status = DownloadStatus.Paused;
+            _running.TryGetValue(item.Id, out cts);
+        }
+
+        cts?.Cancel();
+        MarkChanged();
+    }
+
+    public void StartAll()
+    {
+        foreach (var item in Items)
+        {
+            if (item.Status is DownloadStatus.Paused or DownloadStatus.Failed)
+            {
+                Start(item);
+            }
+        }
+    }
+
+    public void PauseAll()
+    {
+        foreach (var item in Items)
+        {
+            if (item.Status is DownloadStatus.Queued || item.IsActive)
+            {
+                Pause(item);
+            }
+        }
+    }
+
+    private volatile bool _held;
+
+    /// <summary>Whether the queue is on hold: nothing starts, and what was running waits in the queue.</summary>
+    public bool IsHeld => _held;
+
+    /// <summary>
+    /// Holds the queue or lets it go. Unlike pausing, a hold keeps downloads queued, so they carry on by
+    /// themselves when it is lifted; downloads paused by hand stay paused.
+    /// </summary>
+    public void SetHold(bool held)
+    {
+        List<CancellationTokenSource> stop = [];
+        lock (_gate)
+        {
+            if (_held == held)
+            {
+                return;
+            }
+            _held = held;
+            if (held)
+            {
+                stop = [.. _running.Values];
+            }
+        }
+
+        foreach (var cts in stop)
+        {
+            cts.Cancel();
+        }
+
+        MarkChanged();
+        if (!held)
+        {
+            Pump();
+        }
+    }
+
+    /// <summary>Puts downloads into the package <paramref name="name"/> (renaming a package, merging or splitting them).</summary>
+    public void SetPackage(IEnumerable<DownloadItem> items, string name)
+    {
+        var package = name.Trim();
+        lock (_gate)
+        {
+            foreach (var item in items)
+            {
+                item.Package = package;
+            }
+        }
+
+        MarkChanged();
+    }
+
+    /// <summary>
+    /// Moves downloads to another folder: finished files and their extracted output move along, unfinished
+    /// ones continue there. Running downloads are paused for the move and then resumed.
+    /// Returns a message for each item that could not be moved.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> MoveAsync(IEnumerable<DownloadItem> items, string directory)
+    {
+        var target = Path.GetFullPath(directory);
+        Directory.CreateDirectory(target);
+
+        var toMove = items
+            .Where(i => !string.Equals(Path.GetFullPath(i.Directory), target, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        var problems = new List<string>();
+
+        // Stop what is running so its part file is closed.
+        var resume = new List<DownloadItem>();
+        foreach (var item in toMove.Where(i => i.Status == DownloadStatus.Queued || i.IsActive))
+        {
+            resume.Add(item);
+            Pause(item);
+        }
+        await WaitStoppedAsync(toMove).ConfigureAwait(false);
+
+        var movedOutputs = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in toMove)
+        {
+            if (item.Extraction == ExtractState.Extracting)
+            {
+                problems.Add($"{item.FileName}: still extracting.");
+                continue;
+            }
+
+            try
+            {
+                string name;
+                lock (_gate)
+                {
+                    name = FileNames.MakeUnique(target, item.FileName, IsPathTaken);
+                }
+
+                var completed = item.Status == DownloadStatus.Completed;
+                var source = completed ? item.FullPath : item.PartPath;
+                var destination = Path.Combine(target, completed ? name : name + ".haulpart");
+                if (File.Exists(source))
+                {
+                    File.Move(source, destination);
+                }
+
+                // The extracted result goes along if it sits next to the archive. The parts of a set share
+                // one result, which moves once.
+                if (item.ExtractedTo is { } output)
+                {
+                    if (movedOutputs.TryGetValue(output, out var moved))
+                    {
+                        item.ExtractedTo = moved;
+                    }
+                    else if (string.Equals(Path.GetDirectoryName(output), Path.GetFullPath(item.Directory), StringComparison.OrdinalIgnoreCase))
+                    {
+                        item.ExtractedTo = movedOutputs[output] = MoveOutput(output, target);
+                    }
+                }
+
+                lock (_gate)
+                {
+                    item.FileName = name;
+                    item.Directory = target;
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                problems.Add($"{item.FileName}: {Describe(ex)}");
+            }
+        }
+
+        foreach (var item in resume)
+        {
+            Start(item);
+        }
+
+        MarkChanged();
+        return problems;
+    }
+
+
+    private static string MoveOutput(string output, string target)
+    {
+        if (File.Exists(output))
+        {
+            var dest = Path.Combine(target, FileNames.MakeUnique(target, Path.GetFileName(output)));
+            File.Move(output, dest);
+            return dest;
+        }
+
+        if (Directory.Exists(output))
+        {
+            var name = Path.GetFileName(output);
+            var candidate = name;
+            for (var i = 2; Path.Exists(Path.Combine(target, candidate)); i++)
+            {
+                candidate = $"{name} ({i})";
+            }
+            var dest = Path.Combine(target, candidate);
+            if (string.Equals(Path.GetPathRoot(output), Path.GetPathRoot(dest), StringComparison.OrdinalIgnoreCase))
+            {
+                Directory.Move(output, dest);
+            }
+            else
+            {
+                CopyFolder(output, dest);
+                Directory.Delete(output, recursive: true);
+            }
+            return dest;
+        }
+
+        return output; // already gone
+    }
+
+    private static void CopyFolder(string source, string destination)
+    {
+        Directory.CreateDirectory(destination);
+        foreach (var file in Directory.EnumerateFiles(source))
+        {
+            File.Copy(file, Path.Combine(destination, Path.GetFileName(file)));
+        }
+        foreach (var folder in Directory.EnumerateDirectories(source))
+        {
+            CopyFolder(folder, Path.Combine(destination, Path.GetFileName(folder)));
+        }
+    }
+
+    private async Task WaitStoppedAsync(IReadOnlyCollection<DownloadItem> items)
+    {
+        for (var i = 0; i < 200; i++)
+        {
+            lock (_gate)
+            {
+                if (!items.Any(item => _running.ContainsKey(item.Id)))
+                {
+                    return;
+                }
+            }
+            await Task.Delay(50).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Removes downloads from the list. Unfinished part files are always deleted.</summary>
+    public async Task RemoveAsync(IEnumerable<DownloadItem> items, bool deleteFiles)
+    {
+        var toRemove = items.ToList();
+        lock (_gate)
+        {
+            foreach (var item in toRemove)
+            {
+                _items.Remove(item);
+                if (_running.TryGetValue(item.Id, out var cts))
+                {
+                    cts.Cancel();
+                }
+            }
+        }
+
+        MarkChanged();
+
+        // Wait for cancelled transfers to close their part files.
+        for (var i = 0; i < 100; i++)
+        {
+            lock (_gate)
+            {
+                if (!toRemove.Any(item => _running.ContainsKey(item.Id)))
+                {
+                    break;
+                }
+            }
+            await Task.Delay(50).ConfigureAwait(false);
+        }
+
+        foreach (var item in toRemove)
+        {
+            TryDelete(item.PartPath);
+            if (deleteFiles && item.Status == DownloadStatus.Completed)
+            {
+                TryDelete(item.FullPath);
+            }
+        }
+
+        Pump();
+
+        // A set waiting on a part that was just removed can go ahead with what is there.
+        ResumeWaitingExtractions();
+    }
+
+    public void ClearCompleted()
+    {
+        lock (_gate)
+        {
+            _items.RemoveAll(i => i.Status == DownloadStatus.Completed);
+        }
+
+        MarkChanged();
+    }
+
+    /// <summary>Moves items to the front of the queue so they start next.</summary>
+    public void Prioritize(IEnumerable<DownloadItem> items)
+    {
+        lock (_gate)
+        {
+            var list = items.ToList();
+            _items.RemoveAll(list.Contains);
+            _items.InsertRange(0, list);
+        }
+
+        MarkChanged();
+        Pump();
+    }
+
+    public void ApplySettings()
+    {
+        Limiter.BytesPerSecond = _settings().SpeedLimitKBps * 1024L;
+        Pump();
+    }
+
+    public void Save() => _store.Save(Items);
+
+    private bool IsPathTaken(string fullPath)
+    {
+        // Called under _gate.
+        return _items.Any(i => i.Status != DownloadStatus.Completed
+            && string.Equals(i.FullPath, fullPath, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private void Pump()
+    {
+        var settings = _settings();
+        var toStart = new List<(DownloadItem Item, CancellationTokenSource Cts)>();
+        lock (_gate)
+        {
+            if (_shutdown.IsCancellationRequested || _held)
+            {
+                return;
+            }
+
+            var free = settings.MaxConcurrentDownloads - _running.Count;
+            foreach (var item in _items)
+            {
+                if (free <= 0)
+                {
+                    break;
+                }
+
+                if (item.Status == DownloadStatus.Queued && !_running.ContainsKey(item.Id))
+                {
+                    var cts = CancellationTokenSource.CreateLinkedTokenSource(_shutdown.Token);
+                    _running[item.Id] = cts;
+                    item.Status = DownloadStatus.Connecting;
+                    toStart.Add((item, cts));
+                    free--;
+                }
+            }
+        }
+
+        foreach (var (item, cts) in toStart)
+        {
+            _ = Task.Run(() => RunAsync(item, cts));
+        }
+
+        if (toStart.Count > 0)
+        {
+            MarkChanged();
+        }
+    }
+
+    private async Task RunAsync(DownloadItem item, CancellationTokenSource cts)
+    {
+        var settings = _settings();
+        var options = new DownloadOptions { MaxConnections = settings.ConnectionsPerDownload };
+        try
+        {
+            item.Attempts++;
+            await _downloader.RunAsync(item, options, cts.Token).ConfigureAwait(false);
+
+            item.Status = DownloadStatus.Completed;
+            item.CompletedAt = DateTimeOffset.Now;
+            item.BytesPerSecond = 0;
+            Completed?.Invoke(this, item);
+
+            if (settings.ExtractArchives)
+            {
+                Extract(item);
+            }
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+            // Paused, held, removed or shutting down: progress stays in the part file.
+            if (item.Status != DownloadStatus.Paused && !_shutdown.IsCancellationRequested)
+            {
+                // Held back by the schedule: it carries on by itself once the hold is lifted.
+                item.Status = _held ? DownloadStatus.Queued : DownloadStatus.Paused;
+            }
+        }
+        catch (Exception ex)
+        {
+            item.Error = Describe(ex);
+            item.Status = DownloadStatus.Failed;
+            item.BytesPerSecond = 0;
+
+            var retry = ex is not PermanentDownloadException && item.Attempts <= settings.AutoRetries;
+            if (retry)
+            {
+                _ = RetryLaterAsync(item, TimeSpan.FromSeconds(5 * item.Attempts));
+            }
+            else
+            {
+                Failed?.Invoke(this, item);
+            }
+        }
+        finally
+        {
+            lock (_gate)
+            {
+                _running.Remove(item.Id);
+            }
+            cts.Dispose();
+            MarkChanged();
+            Pump();
+        }
+    }
+
+    private async Task RetryLaterAsync(DownloadItem item, TimeSpan delay)
+    {
+        lock (_gate)
+        {
+            _retriesPending++;
+        }
+
+        try
+        {
+            // Wait in steps so a download that was removed or resumed by hand stops counting at once.
+            var until = DateTime.UtcNow + delay;
+            while (DateTime.UtcNow < until)
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(200), _shutdown.Token).ConfigureAwait(false);
+                lock (_gate)
+                {
+                    if (item.Status != DownloadStatus.Failed || !_items.Contains(item))
+                    {
+                        return;
+                    }
+                }
+            }
+
+            lock (_gate)
+            {
+                if (item.Status != DownloadStatus.Failed || !_items.Contains(item))
+                {
+                    return;
+                }
+                item.Status = DownloadStatus.Queued;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        finally
+        {
+            lock (_gate)
+            {
+                _retriesPending--;
+            }
+            MarkChanged();
+        }
+
+        Pump();
+    }
+
+    /// <summary>Whether the item is an archive (or a part of one) that Haul can extract.</summary>
+    public static bool IsArchive(DownloadItem item) => ArchiveNames.Parse(item.FileName) is not null;
+
+    /// <summary>
+    /// Extracts the archive the item is (a part of), once every part in the list has finished
+    /// downloading; until then the finished parts wait. <paramref name="password"/> is tried first.
+    /// </summary>
+    public void Extract(DownloadItem item, string? password = null)
+    {
+        if (ArchiveNames.Parse(item.FileName) is not { } name)
+        {
+            return;
+        }
+
+        List<DownloadItem> set;
+        string setKey;
+        lock (_gate)
+        {
+            set = [.. _items
+                .Where(i => string.Equals(i.Directory, item.Directory, StringComparison.OrdinalIgnoreCase)
+                    && ArchiveNames.Parse(i.FileName)?.Key == name.Key)
+                .OrderBy(i => ArchiveNames.Parse(i.FileName)!.Index)];
+            if (set.Count == 0 || set.Any(i => i.Extraction == ExtractState.Extracting))
+            {
+                return;
+            }
+
+            var pending = set.Count(i => i.Status != DownloadStatus.Completed);
+            if (pending > 0)
+            {
+                foreach (var part in set.Where(i => i.Status == DownloadStatus.Completed))
+                {
+                    part.Extraction = ExtractState.Waiting;
+                    part.ExtractMessage = $"Waiting for {pending} more part{(pending == 1 ? "" : "s")}";
+                }
+                MarkChanged();
+                return;
+            }
+
+            setKey = item.Directory.ToLowerInvariant() + "|" + name.Key;
+            if (!_extracting.Add(setKey))
+            {
+                return;
+            }
+
+            foreach (var part in set)
+            {
+                part.Extraction = ExtractState.Extracting;
+                part.ExtractMessage = null;
+                part.ExtractProgress = 0;
+            }
+        }
+
+        MarkChanged();
+        _ = Task.Run(() => ExtractSetAsync(setKey, set, item.Directory, name.Key, password));
+    }
+
+    private void ResumeWaitingExtractions()
+    {
+        List<DownloadItem> waiting;
+        lock (_gate)
+        {
+            waiting = [.. _items.Where(i => i.Extraction == ExtractState.Waiting && i.Status == DownloadStatus.Completed)];
+        }
+
+        foreach (var item in waiting)
+        {
+            Extract(item);
+        }
+    }
+
+    private async Task ExtractSetAsync(string setKey, List<DownloadItem> set, string directory, string key, string? password)
+    {
+        var lead = set[0];
+        void Finish(ExtractState state, string? message, string? output = null)
+        {
+            foreach (var part in set)
+            {
+                part.Extraction = state;
+                part.ExtractMessage = message;
+                part.ExtractedTo = output ?? part.ExtractedTo;
+            }
+        }
+
+        try
+        {
+            await _extractGate.WaitAsync(_shutdown.Token).ConfigureAwait(false);
+            try
+            {
+                var volumes = Directory.Exists(directory) ? ArchiveNames.VolumesIn(directory, key) : [];
+                if (volumes.Count == 0)
+                {
+                    throw new ArchiveDamagedException("The archive is no longer in the download folder.");
+                }
+
+                IEnumerable<string> passwords = Passwords.Passwords;
+                if (!string.IsNullOrEmpty(password))
+                {
+                    passwords = passwords.Prepend(password);
+                }
+
+                var progress = new SyncProgress(p =>
+                {
+                    foreach (var part in set)
+                    {
+                        part.ExtractProgress = p;
+                    }
+                });
+
+                var result = await ArchiveExtractor.ExtractAsync(volumes, passwords, progress, _shutdown.Token).ConfigureAwait(false);
+                if (result.Password is not null)
+                {
+                    Passwords.Add(result.Password);
+                }
+
+                Finish(ExtractState.Extracted, null, result.OutputPath);
+                if (_settings().DeleteArchiveAfterExtract)
+                {
+                    foreach (var volume in volumes)
+                    {
+                        TryDelete(volume);
+                    }
+                }
+            }
+            finally
+            {
+                _extractGate.Release();
+            }
+
+            Extracted?.Invoke(this, lead);
+        }
+        catch (OperationCanceledException) when (_shutdown.IsCancellationRequested)
+        {
+            Finish(ExtractState.Waiting, null); // picked up again on the next start
+        }
+        catch (ArchivePasswordException ex)
+        {
+            Finish(ExtractState.NeedsPassword, ex.Message);
+            ExtractionFailed?.Invoke(this, lead);
+        }
+        catch (Exception ex)
+        {
+            Finish(ExtractState.Failed, ex is ArchiveDamagedException ? ex.Message : "Extraction failed: " + Describe(ex));
+            ExtractionFailed?.Invoke(this, lead);
+        }
+        finally
+        {
+            lock (_gate)
+            {
+                _extracting.Remove(setKey);
+            }
+            MarkChanged();
+        }
+    }
+
+    private sealed class SyncProgress(Action<double> report) : IProgress<double>
+    {
+        public void Report(double value) => report(value);
+    }
+
+    internal static string Describe(Exception ex) => ex switch
+    {
+        PermanentDownloadException p => p.Message,
+        HttpRequestException { StatusCode: HttpStatusCode.TooManyRequests or HttpStatusCode.ServiceUnavailable } or HttpRequestException { Message: "The server is busy or limiting connections." }
+            => "The server is busy or limiting connections. It will be tried again; fewer connections per download (Settings) can help.",
+        HttpRequestException { StatusCode: HttpStatusCode code } => $"The server answered {(int)code} ({code}).",
+        HttpRequestException h when h.InnerException is System.Net.Sockets.SocketException => "Could not reach the server. Check your connection.",
+        HttpRequestException h => h.Message,
+        TimeoutException => "The server stopped responding.",
+        UnauthorizedAccessException => "Haul is not allowed to write to the download folder.",
+        IOException io when (io.HResult & 0xFFFF) == 112 => "The disk is full.",
+        _ => ex.Message,
+    };
+
+    private void MarkChanged()
+    {
+        _dirty = true;
+        ListChanged?.Invoke(this, EventArgs.Empty);
+
+        var busy = IsBusy;
+        if (Interlocked.Exchange(ref _wasBusy, busy ? 1 : 0) != (busy ? 1 : 0))
+        {
+            BusyChanged?.Invoke(this, busy);
+        }
+    }
+
+    private int _wasBusy;
+    private int _retriesPending;
+
+    /// <summary>
+    /// Whether anything is still going on: downloads running or waiting their turn, a failed download
+    /// about to be retried, or an archive being extracted.
+    /// </summary>
+    public bool IsBusy
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _retriesPending > 0 || _extracting.Count > 0
+                    || _items.Any(i => i.Status == DownloadStatus.Queued || i.IsActive);
+            }
+        }
+    }
+
+    /// <summary>Raised on a worker thread when <see cref="IsBusy"/> changes; the argument is the new value.</summary>
+    public event EventHandler<bool>? BusyChanged;
+
+    private async Task TickAsync(CancellationToken cancellationToken)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+        var ticks = 0;
+        try
+        {
+            while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
+            {
+                double total = 0;
+                foreach (var item in Items)
+                {
+                    var received = item.ReceivedBytes;
+                    lock (_gate)
+                    {
+                        _lastReceived.TryGetValue(item.Id, out var last);
+                        _lastReceived[item.Id] = received;
+                        if (item.Status == DownloadStatus.Downloading)
+                        {
+                            var delta = Math.Max(0, received - last);
+                            // Smooth the figure so it does not jump around.
+                            item.BytesPerSecond = item.BytesPerSecond <= 0 ? delta : (item.BytesPerSecond * 0.6) + (delta * 0.4);
+                            total += item.BytesPerSecond;
+                            _dirty = true;
+                        }
+                        else
+                        {
+                            item.BytesPerSecond = 0;
+                        }
+                    }
+                }
+
+                TotalBytesPerSecond = total;
+
+                if (++ticks % 5 == 0 && _dirty)
+                {
+                    _dirty = false;
+                    try
+                    {
+                        Save();
+                    }
+                    catch (IOException)
+                    {
+                        _dirty = true;
+                    }
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private static void TryDelete(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await _shutdown.CancelAsync().ConfigureAwait(false);
+
+        // Wait briefly for transfers to stop so their progress is saved accurately.
+        for (var i = 0; i < 20; i++)
+        {
+            lock (_gate)
+            {
+                if (_running.Count == 0)
+                {
+                    break;
+                }
+            }
+            await Task.Delay(50).ConfigureAwait(false);
+        }
+
+        try
+        {
+            await _ticker.ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+
+        Save();
+        _shutdown.Dispose();
+    }
+}
+
+public static class HaulHttp
+{
+    public static HttpClient Create(Accounts.AccountStore? accounts = null)
+    {
+        var handler = new SocketsHttpHandler
+        {
+            AutomaticDecompression = DecompressionMethods.None,
+            AllowAutoRedirect = true,
+            MaxAutomaticRedirections = 20,
+            MaxConnectionsPerServer = 64,
+            PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+            ConnectTimeout = TimeSpan.FromSeconds(20),
+            EnableMultipleHttp2Connections = true,
+            ConnectCallback = FastConnect.ConnectAsync,
+        };
+
+        HttpMessageHandler pipeline = accounts is null ? handler : new Accounts.AccountHandler(accounts) { InnerHandler = handler };
+        var http = new HttpClient(pipeline)
+        {
+            Timeout = Timeout.InfiniteTimeSpan,
+            DefaultRequestVersion = HttpVersion.Version11,
+            DefaultVersionPolicy = HttpVersionPolicy.RequestVersionOrHigher,
+        };
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Haul/1.0");
+        return http;
+    }
+}

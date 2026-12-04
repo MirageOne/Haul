@@ -1,0 +1,322 @@
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using Haul.Core.Downloads;
+using Haul.Core.Links;
+using Haul.Core.Plugins;
+using Haul.Core.Util;
+using Haul.Services;
+using Microsoft.UI.Dispatching;
+
+namespace Haul.ViewModels;
+
+public enum LinkState
+{
+    Checking,
+    Online,
+    Offline,
+}
+
+public sealed partial class LinkRowViewModel : ObservableObject
+{
+    public LinkRowViewModel(Uri uri, ResolvedLink? hint = null, string? via = null)
+    {
+        Uri = uri;
+        Hint = hint;
+        Via = via;
+        FileName = FileNames.Sanitize(hint?.FileName ?? FileNames.FromUrl(uri), uri.Host);
+        Package = hint?.Package ?? LinkExtractor.SuggestPackage(FileName);
+        Glyph = DownloadItemViewModel.GlyphFor(FileName);
+        SizeText = hint?.Size >= 0 ? FileNames.FormatBytes(hint.Size) : "";
+    }
+
+    /// <summary>What a plugin already knew about this file.</summary>
+    public ResolvedLink? Hint { get; }
+
+    /// <summary>The plugin that found this file, if any.</summary>
+    public string? Via { get; }
+
+    public string? ExpectedHash => Hint?.ExpectedHash;
+
+    public long KnownSize => Probe?.Size >= 0 ? Probe.Size : Hint?.Size ?? -1;
+
+    public Uri Uri { get; }
+
+    public string Url => Uri.AbsoluteUri;
+
+    public string Host => Uri.Host;
+
+    public ProbeResult? Probe { get; private set; }
+
+    [ObservableProperty]
+    public partial string FileName { get; set; }
+
+    [ObservableProperty]
+    public partial string Package { get; set; }
+
+    [ObservableProperty]
+    public partial string Glyph { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsChecked { get; set; } = true;
+
+    [ObservableProperty]
+    public partial LinkState State { get; set; }
+
+    [ObservableProperty]
+    public partial string SizeText { get; set; } = "";
+
+    [ObservableProperty]
+    public partial string StateText { get; set; } = "Checking…";
+
+    [ObservableProperty]
+    public partial bool IsChecking { get; set; } = true;
+
+    [ObservableProperty]
+    public partial bool IsOnline { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsOffline { get; set; }
+
+    public void SetOnline(ProbeResult probe)
+    {
+        Probe = probe;
+        // A plugin's name is better than whatever the CDN's link looks like.
+        FileName = FileNames.Sanitize(Hint?.FileName ?? probe.FileName);
+        Package = Hint?.Package ?? LinkExtractor.SuggestPackage(FileName);
+        Glyph = DownloadItemViewModel.GlyphFor(FileName);
+        SizeText = KnownSize >= 0 ? FileNames.FormatBytes(KnownSize) : "Unknown size";
+        State = LinkState.Online;
+        StateText = (probe.SupportsRanges ? "Online · resumable" : "Online")
+            + (Via is null ? "" : $" · via {Via}")
+            + (ExpectedHash is null ? "" : " · checksum");
+        IsChecking = false;
+        IsOnline = true;
+    }
+
+    public void SetOffline(string reason)
+    {
+        State = LinkState.Offline;
+        StateText = reason;
+        IsChecking = false;
+        IsOffline = true;
+        IsChecked = false;
+    }
+}
+
+/// <summary>
+/// Collects links from pasted text or the clipboard, checks each one (name, size, resumable),
+/// and hands the chosen ones to the download queue.
+/// </summary>
+public sealed partial class LinkGrabberViewModel : ObservableObject
+{
+    private readonly DispatcherQueue _dispatcher;
+    private readonly SemaphoreSlim _probeSlots = new(6);
+
+    public LinkGrabberViewModel(DispatcherQueue dispatcher)
+    {
+        _dispatcher = dispatcher;
+        Rows.CollectionChanged += (_, _) => UpdateCounts();
+    }
+
+    public ObservableCollection<LinkRowViewModel> Rows { get; } = [];
+
+    [ObservableProperty]
+    public partial string Destination { get; set; } = AppServices.Settings.Current.DownloadDirectory;
+
+    [ObservableProperty]
+    public partial int CheckedCount { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsEmpty { get; set; } = true;
+
+    [ObservableProperty]
+    public partial string Summary { get; set; } = "";
+
+    /// <summary>Adds the links found in <paramref name="text"/>. Returns how many were new.</summary>
+    public int AddText(string text)
+    {
+        var existing = Rows.Select(r => r.Url).ToHashSet();
+        var added = 0;
+        foreach (var uri in LinkExtractor.Extract(text))
+        {
+            if (!existing.Add(uri.AbsoluteUri))
+            {
+                continue;
+            }
+
+            var row = NewRow(uri);
+            Rows.Add(row);
+            added++;
+            _ = ResolveAsync(row);
+        }
+
+        return added;
+    }
+
+    private LinkRowViewModel NewRow(Uri uri, ResolvedLink? hint = null, string? via = null)
+    {
+        var row = new LinkRowViewModel(uri, hint, via);
+        row.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(LinkRowViewModel.IsChecked) or nameof(LinkRowViewModel.State))
+            {
+                UpdateCounts();
+            }
+        };
+        return row;
+    }
+
+    /// <summary>Lets plugins expand the link (a release page into its files…), then checks each file.</summary>
+    private async Task ResolveAsync(LinkRowViewModel row)
+    {
+        Resolution resolution;
+        await _probeSlots.WaitAsync();
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            resolution = await AppServices.Plugins.ResolveAsync(row.Uri, timeout.Token);
+        }
+        catch (Exception ex)
+        {
+            var reason = ex switch
+            {
+                PluginException p => p.Message,
+                OperationCanceledException => "No response",
+                _ => "Unreachable",
+            };
+            _dispatcher.TryEnqueue(() => row.SetOffline(reason));
+            return;
+        }
+        finally
+        {
+            _probeSlots.Release();
+        }
+
+        if (resolution.Kind == ResolutionKind.Direct)
+        {
+            await ProbeAsync(row);
+            return;
+        }
+
+        // Replace the pasted link with the files the plugin found.
+        _dispatcher.TryEnqueue(() =>
+        {
+            var index = Rows.IndexOf(row);
+            if (index < 0)
+            {
+                return; // removed meanwhile
+            }
+
+            Rows.RemoveAt(index);
+            var existing = Rows.Select(r => r.Url).ToHashSet();
+            foreach (var link in resolution.Links)
+            {
+                if (!existing.Add(link.Url.AbsoluteUri))
+                {
+                    continue;
+                }
+
+                var child = NewRow(link.Url, link, resolution.PluginName);
+                Rows.Insert(Math.Min(index++, Rows.Count), child);
+                _ = ProbeAsync(child);
+            }
+        });
+    }
+
+    private async Task ProbeAsync(LinkRowViewModel row)
+    {
+        await _probeSlots.WaitAsync();
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+            var probe = await LinkProbe.ProbeAsync(AppServices.Http, row.Uri, timeout.Token);
+            _dispatcher.TryEnqueue(() => row.SetOnline(probe));
+        }
+        catch (Exception ex)
+        {
+            var reason = ex switch
+            {
+                HttpRequestException { StatusCode: { } code } => $"Offline ({(int)code})",
+                OperationCanceledException => "No response",
+                _ => "Unreachable",
+            };
+            _dispatcher.TryEnqueue(() => row.SetOffline(reason));
+        }
+        finally
+        {
+            _probeSlots.Release();
+        }
+    }
+
+    public int StartChecked(bool startNow)
+    {
+        var chosen = Rows.Where(r => r.IsChecked && r.State != LinkState.Offline).ToList();
+        if (chosen.Count == 0)
+        {
+            return 0;
+        }
+
+        var useDefault = string.Equals(Destination, AppServices.Settings.Current.DownloadDirectory, StringComparison.OrdinalIgnoreCase);
+        AppServices.Downloads.Add(chosen.Select(r => new DownloadRequest(r.Url)
+        {
+            FileName = r.FileName,
+            Package = r.Package,
+            Directory = useDefault ? null : Destination,
+            Size = r.KnownSize,
+            SupportsRanges = r.Probe?.SupportsRanges ?? false,
+            ExpectedHash = r.ExpectedHash,
+            Start = startNow,
+        }));
+
+        foreach (var row in chosen)
+        {
+            Rows.Remove(row);
+        }
+
+        return chosen.Count;
+    }
+
+    public void Remove(IEnumerable<LinkRowViewModel> rows)
+    {
+        foreach (var row in rows.ToList())
+        {
+            Rows.Remove(row);
+        }
+    }
+
+    public void RemoveOffline() => Remove(Rows.Where(r => r.State == LinkState.Offline));
+
+    public void Clear() => Rows.Clear();
+
+    public void SetAllChecked(bool value)
+    {
+        foreach (var row in Rows)
+        {
+            row.IsChecked = value && row.State != LinkState.Offline;
+        }
+    }
+
+    private void UpdateCounts()
+    {
+        CheckedCount = Rows.Count(r => r.IsChecked && r.State != LinkState.Offline);
+        IsEmpty = Rows.Count == 0;
+
+        var checking = Rows.Count(r => r.State == LinkState.Checking);
+        var offline = Rows.Count(r => r.State == LinkState.Offline);
+        var size = Rows.Where(r => r.IsChecked && r.Probe?.Size > 0).Sum(r => r.Probe!.Size);
+        var parts = new List<string> { $"{Rows.Count} link{(Rows.Count == 1 ? "" : "s")}" };
+        if (checking > 0)
+        {
+            parts.Add($"{checking} checking");
+        }
+        if (offline > 0)
+        {
+            parts.Add($"{offline} offline");
+        }
+        if (size > 0)
+        {
+            parts.Add($"{FileNames.FormatBytes(size)} selected");
+        }
+        Summary = string.Join(" · ", parts);
+    }
+}

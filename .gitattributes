@@ -1,0 +1,7 @@
+* text=auto
+*.rar binary
+*.7z binary
+*.zip binary
+*.gz binary
+*.png binary
+*.ico binary

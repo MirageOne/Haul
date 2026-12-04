@@ -1,0 +1,112 @@
+﻿using Haul.ViewModels;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.Windows.Storage.Pickers;
+using Windows.ApplicationModel.DataTransfer;
+using Windows.System;
+
+namespace Haul.Views;
+
+public sealed partial class LinkGrabberPage : Page
+{
+    public LinkGrabberPage()
+    {
+        InitializeComponent();
+    }
+
+    public LinkGrabberViewModel ViewModel => App.MainWindow!.Grabber;
+
+    public bool HasChecked(int count) => count > 0;
+
+    private void Analyze()
+    {
+        var text = LinkInput.Text;
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return;
+        }
+
+        var added = ViewModel.AddText(text);
+        if (added == 0)
+        {
+            App.MainWindow!.ShowToast("No new links found", "The text has no web links that are not already listed.");
+        }
+        else
+        {
+            LinkInput.Text = "";
+        }
+    }
+
+    private void OnAnalyze(object sender, RoutedEventArgs e) => Analyze();
+
+    private void OnInputKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        var ctrl = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control)
+            .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+        if (e.Key == VirtualKey.Enter && ctrl)
+        {
+            e.Handled = true;
+            Analyze();
+        }
+    }
+
+    private void OnStart(object sender, RoutedEventArgs e) => Start(startNow: true);
+
+    private void OnAddPaused(object sender, RoutedEventArgs e) => Start(startNow: false);
+
+    private void Start(bool startNow)
+    {
+        var count = ViewModel.StartChecked(startNow);
+        if (count > 0)
+        {
+            App.MainWindow!.ShowDownloads();
+            App.MainWindow.ShowToast(
+                startNow ? $"Downloading {count} file{(count == 1 ? "" : "s")}" : $"Added {count} paused download{(count == 1 ? "" : "s")}",
+                "",
+                InfoBarSeverity.Success);
+        }
+    }
+
+    private void OnSelectAll(object sender, RoutedEventArgs e) => ViewModel.SetAllChecked(true);
+
+    private void OnSelectNone(object sender, RoutedEventArgs e) => ViewModel.SetAllChecked(false);
+
+    private void OnRemoveOffline(object sender, RoutedEventArgs e) => ViewModel.RemoveOffline();
+
+    private void OnRemoveSelected(object sender, RoutedEventArgs e) =>
+        ViewModel.Remove(List.SelectedItems.OfType<LinkRowViewModel>());
+
+    private void OnClear(object sender, RoutedEventArgs e) => ViewModel.Clear();
+
+    private async void OnChangeFolder(object sender, RoutedEventArgs e)
+    {
+        var picker = new FolderPicker(App.MainWindow!.AppWindow.Id) { SuggestedStartLocation = PickerLocationId.Downloads };
+        var folder = await picker.PickSingleFolderAsync();
+        if (folder is not null)
+        {
+            ViewModel.Destination = folder.Path;
+        }
+    }
+
+    private void OnDragOver(object sender, DragEventArgs e)
+    {
+        if (e.DataView.Contains(StandardDataFormats.Text) || e.DataView.Contains(StandardDataFormats.WebLink))
+        {
+            e.AcceptedOperation = DataPackageOperation.Link | DataPackageOperation.Copy;
+            e.DragUIOverride.Caption = "Add links";
+        }
+    }
+
+    private async void OnDrop(object sender, DragEventArgs e)
+    {
+        if (e.DataView.Contains(StandardDataFormats.WebLink))
+        {
+            ViewModel.AddText((await e.DataView.GetWebLinkAsync()).AbsoluteUri);
+        }
+        else if (e.DataView.Contains(StandardDataFormats.Text))
+        {
+            ViewModel.AddText(await e.DataView.GetTextAsync());
+        }
+    }
+}

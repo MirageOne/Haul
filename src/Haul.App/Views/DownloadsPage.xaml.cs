@@ -1,0 +1,503 @@
+using Haul.Core.Downloads;
+using Haul.Services;
+using Haul.ViewModels;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.Windows.Storage.Pickers;
+using Windows.ApplicationModel.DataTransfer;
+
+namespace Haul.Views;
+
+public sealed partial class DownloadsPage : Page
+{
+    internal static readonly (string Label, int KBps)[] SpeedPresets =
+    [
+        ("Unlimited", 0),
+        ("500 KB/s", 500),
+        ("1 MB/s", 1024),
+        ("2 MB/s", 2048),
+        ("5 MB/s", 5120),
+        ("10 MB/s", 10240),
+        ("25 MB/s", 25600),
+    ];
+
+    public DownloadsPage()
+    {
+        InitializeComponent();
+        BuildSpeedMenu();
+        AppServices.Settings.Changed += (_, _) => DispatcherQueue.TryEnqueue(UpdateSpeedButton);
+    }
+
+    public DownloadsViewModel ViewModel => App.MainWindow!.Downloads;
+
+    private static DownloadManager Manager => AppServices.Downloads;
+
+    /// <summary>The downloads the selection (or the clicked row) stands for; a package stands for all of its downloads.</summary>
+    private List<DownloadItem> Selected(object? clicked = null)
+    {
+        var selected = List.SelectedItems.ToList();
+        if (clicked is not null && !selected.Contains(clicked))
+        {
+            selected = [clicked];
+        }
+
+        return [.. selected
+            .SelectMany(row => row switch
+            {
+                PackageViewModel package => package.Items,
+                DownloadItemViewModel download => new[] { download.Item },
+                _ => Array.Empty<DownloadItem>(),
+            })
+            .Distinct()];
+    }
+
+    private static PackageViewModel Package(object sender) => (PackageViewModel)((FrameworkElement)sender).Tag;
+
+    private void OnTogglePackage(object sender, RoutedEventArgs e) => ViewModel.Toggle(Package(sender));
+
+    private void OnPackagePause(object sender, RoutedEventArgs e) => Package(sender).Items.ToList().ForEach(Manager.Pause);
+
+    private void OnPackageResume(object sender, RoutedEventArgs e) => Package(sender).Items.ToList().ForEach(Manager.Start);
+
+    private void OnPackageFolder(object sender, RoutedEventArgs e) => ShellService.OpenFile(Package(sender).Directory);
+
+    /// <summary>Fills the "When downloads finish" choices, with the current one checked.</summary>
+    private void OnMoreMenuOpening(object sender, object e)
+    {
+        FinishMenu.Items.Clear();
+        foreach (var action in FinishActions.Available)
+        {
+            var item = new RadioMenuFlyoutItem
+            {
+                Text = FinishActions.Label(action),
+                GroupName = "finish",
+                IsChecked = action == FinishActions.Current,
+            };
+            item.Click += (_, _) =>
+            {
+                FinishActions.Set(action);
+                if (action != FinishAction.None && !Manager.IsBusy)
+                {
+                    App.MainWindow!.ShowToast("Nothing is downloading", $"Haul will {FinishActions.Label(action).ToLowerInvariant()} after the next downloads finish.");
+                }
+            };
+            FinishMenu.Items.Add(item);
+        }
+    }
+
+    private void OnStartAnyway(object sender, RoutedEventArgs e) => SchedulerService.StartAnyway();
+
+    private void OnExpandAll(object sender, RoutedEventArgs e) => ViewModel.SetAllExpanded(true);
+
+    private void OnCollapseAll(object sender, RoutedEventArgs e) => ViewModel.SetAllExpanded(false);
+
+    private async Task RenamePackageAsync(PackageViewModel package)
+    {
+        var box = new TextBox { Header = "Name", Text = package.Name, MinWidth = 340 };
+        box.SelectAll();
+        var dialog = new ContentDialog
+        {
+            Title = "Rename package",
+            Content = box,
+            PrimaryButtonText = "Rename",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary,
+        };
+        box.TextChanged += (_, _) => dialog.IsPrimaryButtonEnabled = box.Text.Trim().Length > 0;
+
+        if (await DialogService.ShowAsync(dialog, this) == ContentDialogResult.Primary)
+        {
+            Manager.SetPackage(package.Items, box.Text);
+        }
+    }
+
+    /// <summary>Moves downloads into an existing package or a new one.</summary>
+    private async Task MoveToPackageAsync(List<DownloadItem> items)
+    {
+        var names = ViewModel.Packages.Select(p => p.Name)
+            .Concat(items.Select(i => i.Package))
+            .Where(n => !string.IsNullOrWhiteSpace(n))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Order(StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+
+        var box = new ComboBox
+        {
+            Header = "Package",
+            IsEditable = true,
+            ItemsSource = names,
+            PlaceholderText = "Pick one, or type a new name",
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            MinWidth = 340,
+            Text = items.Select(i => i.Package).Distinct().Count() == 1 ? items[0].Package : "",
+        };
+        var panel = new StackPanel { Spacing = 12 };
+        panel.Children.Add(box);
+        panel.Children.Add(new TextBlock
+        {
+            Text = "Leave it empty to take the downloads out of their package.",
+            Style = (Style)Application.Current.Resources["CaptionStyle"],
+            TextWrapping = TextWrapping.Wrap,
+        });
+
+        var dialog = new ContentDialog
+        {
+            Title = items.Count == 1 ? "Move to package" : $"Move {items.Count} downloads to package",
+            Content = panel,
+            PrimaryButtonText = "Move",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary,
+        };
+
+        if (await DialogService.ShowAsync(dialog, this) == ContentDialogResult.Primary)
+        {
+            var name = box.SelectedItem as string ?? box.Text ?? "";
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                // Out of the package: each download stands on its own again.
+                foreach (var item in items)
+                {
+                    Manager.SetPackage([item], "");
+                }
+            }
+            else
+            {
+                Manager.SetPackage(items, name);
+            }
+        }
+    }
+
+    /// <summary>Moves downloads (and their files) to a folder the user picks.</summary>
+    private async Task ChangeFolderAsync(List<DownloadItem> items)
+    {
+        var picker = new FolderPicker(App.MainWindow!.AppWindow.Id) { SuggestedStartLocation = PickerLocationId.Downloads };
+        var folder = await picker.PickSingleFolderAsync();
+        if (folder is null)
+        {
+            return;
+        }
+
+        var problems = await Manager.MoveAsync(items, folder.Path);
+        if (problems.Count > 0)
+        {
+            App.MainWindow.ShowError(
+                problems.Count == 1 ? "One download could not be moved" : $"{problems.Count} downloads could not be moved",
+                string.Join(Environment.NewLine, problems));
+        }
+        else
+        {
+            App.MainWindow.ShowToast("Moved", items.Count == 1 ? $"{items[0].FileName} is now in {folder.Path}." : $"{items.Count} downloads are now in {folder.Path}.");
+        }
+    }
+
+    private void BuildSpeedMenu()
+    {
+        foreach (var (label, kbps) in SpeedPresets)
+        {
+            var item = new RadioMenuFlyoutItem { Text = label, GroupName = "speed", Tag = kbps };
+            item.Click += (_, _) => AppServices.Settings.Update(s => s.SpeedLimitKBps = kbps);
+            SpeedMenu.Items.Add(item);
+        }
+        UpdateSpeedButton();
+    }
+
+    private void UpdateSpeedButton()
+    {
+        var current = AppServices.Settings.Current.SpeedLimitKBps;
+        foreach (var item in SpeedMenu.Items.OfType<RadioMenuFlyoutItem>())
+        {
+            item.IsChecked = (int)item.Tag == current;
+        }
+
+        SpeedButtonText.Text = current == 0 ? "Unlimited"
+            : SpeedPresets.FirstOrDefault(p => p.KBps == current).Label ?? $"{current} KB/s";
+    }
+
+    private void OnFilterChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
+    {
+        if (sender.SelectedItem?.Tag is string tag && Enum.TryParse<DownloadFilter>(tag, out var filter))
+        {
+            ViewModel.Filter = filter;
+        }
+    }
+
+    private void OnAddLinks(object sender, RoutedEventArgs e) => App.MainWindow!.ShowGrabber();
+
+    private void OnResumeAll(object sender, RoutedEventArgs e) => Manager.StartAll();
+
+    private void OnPauseAll(object sender, RoutedEventArgs e) => Manager.PauseAll();
+
+    private void OnClearFinished(object sender, RoutedEventArgs e) => Manager.ClearCompleted();
+
+    private void OnRetryFailed(object sender, RoutedEventArgs e)
+    {
+        foreach (var item in Manager.Items.Where(i => i.Status == DownloadStatus.Failed))
+        {
+            Manager.Start(item);
+        }
+    }
+
+    private void OnOpenDownloadFolder(object sender, RoutedEventArgs e)
+    {
+        var dir = AppServices.Settings.Current.DownloadDirectory;
+        Directory.CreateDirectory(dir);
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(dir) { UseShellExecute = true });
+    }
+
+    private void OnRowPause(object sender, RoutedEventArgs e) => Manager.Pause(((DownloadItemViewModel)((FrameworkElement)sender).Tag).Item);
+
+    private void OnRowResume(object sender, RoutedEventArgs e) => Manager.Start(((DownloadItemViewModel)((FrameworkElement)sender).Tag).Item);
+
+    private void OnRowOpen(object sender, RoutedEventArgs e) => ShellService.OpenFile(((DownloadItemViewModel)((FrameworkElement)sender).Tag).OpenPath);
+
+    private void OnRowPassword(object sender, RoutedEventArgs e) => _ = AskPasswordAsync(((DownloadItemViewModel)((FrameworkElement)sender).Tag).Item);
+
+    /// <summary>Asks for an archive's password and extracts it with that.</summary>
+    private async Task AskPasswordAsync(DownloadItem item)
+    {
+        var box = new PasswordBox { Header = "Password", PlaceholderText = "Archive password" };
+        var panel = new StackPanel { Spacing = 12, MinWidth = 360 };
+        panel.Children.Add(new TextBlock
+        {
+            Text = $"{item.FileName} is protected with a password. The site you downloaded it from usually gives it next to the link.",
+            TextWrapping = TextWrapping.Wrap,
+        });
+        panel.Children.Add(box);
+        panel.Children.Add(new TextBlock
+        {
+            Text = "Passwords that work are remembered (encrypted for your Windows account) and tried on later archives. Manage them in Settings.",
+            TextWrapping = TextWrapping.Wrap,
+            Style = (Style)Application.Current.Resources["CaptionStyle"],
+        });
+
+        var dialog = new ContentDialog
+        {
+            Title = "Enter the archive password",
+            Content = panel,
+            PrimaryButtonText = "Extract",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary,
+            IsPrimaryButtonEnabled = false,
+        };
+        box.PasswordChanged += (_, _) => dialog.IsPrimaryButtonEnabled = box.Password.Length > 0;
+
+        if (await DialogService.ShowAsync(dialog, this) == ContentDialogResult.Primary)
+        {
+            Manager.Extract(item, box.Password);
+        }
+    }
+
+    private void OnRowFolder(object sender, RoutedEventArgs e) => ShellService.ShowInFolder(((DownloadItemViewModel)((FrameworkElement)sender).Tag).Item.FullPath);
+
+    private void OnDoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
+    {
+        if ((e.OriginalSource as FrameworkElement)?.DataContext is PackageViewModel package)
+        {
+            ViewModel.Toggle(package);
+            return;
+        }
+
+        if ((e.OriginalSource as FrameworkElement)?.DataContext is DownloadItemViewModel row)
+        {
+            if (row.NeedsPassword)
+            {
+                _ = AskPasswordAsync(row.Item);
+            }
+            else if (row.IsCompleted)
+            {
+                ShellService.OpenFile(row.OpenPath);
+            }
+            else if (row.CanResume)
+            {
+                Manager.Start(row.Item);
+            }
+        }
+    }
+
+    private void OnContextRequested(UIElement sender, ContextRequestedEventArgs args)
+    {
+        var row = (args.OriginalSource as FrameworkElement)?.DataContext;
+        var items = Selected(row);
+        if (items.Count == 0)
+        {
+            return;
+        }
+
+        args.Handled = true;
+        var menu = new MenuFlyout();
+        var single = items.Count == 1 ? items[0] : null;
+
+        // A package header (alone) gets the package's own actions first.
+        var selectedRows = List.SelectedItems.Contains(row!) ? List.SelectedItems.ToList() : [row!];
+        if (selectedRows is [PackageViewModel package])
+        {
+            Add(menu, "Rename package…", "\uE8AC", () => _ = RenamePackageAsync(package));
+            Add(menu, "Open folder", "\uE838", () => ShellService.OpenFile(package.Directory));
+            var archives = package.Items
+                .Where(i => i.Status == DownloadStatus.Completed && DownloadManager.IsArchive(i) && File.Exists(i.FullPath)
+                    && i.Extraction is ExtractState.None or ExtractState.Failed)
+                .ToList();
+            if (archives.Count > 0)
+            {
+                Add(menu, "Extract", "\uE7B8", () => archives.ForEach(i => Manager.Extract(i)));
+            }
+            Add(menu, package.IsExpanded ? "Collapse" : "Expand", package.IsExpanded ? "\uE70E" : "\uE70D", () => ViewModel.Toggle(package));
+            menu.Items.Add(new MenuFlyoutSeparator());
+        }
+
+        var archive = single is { Status: DownloadStatus.Completed } && DownloadManager.IsArchive(single) ? single : null;
+        if (archive?.Extraction == ExtractState.NeedsPassword)
+        {
+            Add(menu, "Enter password…", "\uE8D7", () => _ = AskPasswordAsync(archive));
+        }
+
+        if (single?.Status == DownloadStatus.Completed && File.Exists(single.FullPath))
+        {
+            Add(menu, "Open", "", () => ShellService.OpenFile(single.FullPath));
+        }
+        if (archive is { Extraction: ExtractState.Extracted, ExtractedTo: { } output } && Path.Exists(output))
+        {
+            Add(menu, "Open extracted", "", () => ShellService.OpenFile(output));
+        }
+        if (single is not null)
+        {
+            Add(menu, "Show in folder", "", () => ShellService.ShowInFolder(
+                File.Exists(single.FullPath) || single.ExtractedTo is not { } extracted ? single.FullPath : extracted));
+        }
+        if (archive is not null && archive.Extraction is not (ExtractState.Extracting or ExtractState.NeedsPassword) && File.Exists(archive.FullPath))
+        {
+            Add(menu, archive.Extraction == ExtractState.Extracted ? "Extract again" : "Extract", "\uE7B8", () => Manager.Extract(archive));
+        }
+        if (items.Any(i => i.Status is DownloadStatus.Paused or DownloadStatus.Failed))
+        {
+            Add(menu, "Resume", "", () => items.ForEach(Manager.Start));
+        }
+        if (items.Any(i => i.IsActive || i.Status == DownloadStatus.Queued))
+        {
+            Add(menu, "Pause", "", () => items.ForEach(Manager.Pause));
+        }
+        if (items.Any(i => !i.IsFinished))
+        {
+            Add(menu, "Download next", "", () => Manager.Prioritize(items));
+        }
+
+        Add(menu, items.Count == 1 ? "Copy link" : "Copy links", "", () =>
+        {
+            var text = string.Join(Environment.NewLine, items.Select(i => i.Url));
+            App.MainWindow!.Clipboard.Ignore(text);
+            var package = new DataPackage();
+            package.SetText(text);
+            Clipboard.SetContent(package);
+        });
+
+        Add(menu, "Move to package…", "\uE8F1", () => _ = MoveToPackageAsync(items));
+        Add(menu, "Change folder…", "\uE8DE", () => _ = ChangeFolderAsync(items));
+
+        menu.Items.Add(new MenuFlyoutSeparator());
+        Add(menu, "Remove from list", "", () => _ = Manager.RemoveAsync(items, deleteFiles: false));
+        if (items.Any(i => i.Status == DownloadStatus.Completed))
+        {
+            Add(menu, items.Count(i => i.Status == DownloadStatus.Completed) == 1 ? "Delete file" : "Delete files", "", () => _ = ConfirmDeleteAsync(items));
+        }
+
+        if (args.TryGetPosition(sender, out var point))
+        {
+            menu.ShowAt(sender, point);
+        }
+        else
+        {
+            menu.ShowAt(sender as FrameworkElement);
+        }
+    }
+
+    private static void Add(MenuFlyout menu, string text, string glyph, Action action)
+    {
+        var item = new MenuFlyoutItem { Text = text, Icon = new FontIcon { Glyph = glyph } };
+        item.Click += (_, _) => action();
+        menu.Items.Add(item);
+    }
+
+    private async Task ConfirmDeleteAsync(List<DownloadItem> items)
+    {
+        var files = items.Count(i => i.Status == DownloadStatus.Completed);
+        var dialog = new ContentDialog
+        {
+            Title = files == 1 ? "Delete this file?" : $"Delete {files} files?",
+            Content = "The files go to the Recycle Bin and the downloads are removed from the list.",
+            PrimaryButtonText = "Delete",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Close,
+        };
+
+        if (await DialogService.ShowAsync(dialog, this) == ContentDialogResult.Primary)
+        {
+            await Manager.RemoveAsync(items, deleteFiles: false);
+            foreach (var item in items.Where(i => i.Status == DownloadStatus.Completed && File.Exists(i.FullPath)))
+            {
+                try
+                {
+                    Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(item.FullPath,
+                        Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs,
+                        Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OperationCanceledException)
+                {
+                }
+            }
+        }
+    }
+
+    private void OnDeleteAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        if (FocusManager.GetFocusedElement(XamlRoot) is TextBox)
+        {
+            return;
+        }
+
+        var items = Selected();
+        if (items.Count > 0)
+        {
+            args.Handled = true;
+            _ = Manager.RemoveAsync(items, deleteFiles: false);
+        }
+    }
+
+    private void OnSelectAllAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        if (FocusManager.GetFocusedElement(XamlRoot) is TextBox)
+        {
+            return;
+        }
+
+        args.Handled = true;
+        List.SelectAll();
+    }
+
+    private void OnDragOver(object sender, DragEventArgs e)
+    {
+        if (e.DataView.Contains(StandardDataFormats.Text) || e.DataView.Contains(StandardDataFormats.WebLink))
+        {
+            e.AcceptedOperation = DataPackageOperation.Link | DataPackageOperation.Copy;
+            e.DragUIOverride.Caption = "Add links";
+        }
+    }
+
+    private async void OnDrop(object sender, DragEventArgs e)
+    {
+        string? text = null;
+        if (e.DataView.Contains(StandardDataFormats.WebLink))
+        {
+            text = (await e.DataView.GetWebLinkAsync()).AbsoluteUri;
+        }
+        else if (e.DataView.Contains(StandardDataFormats.Text))
+        {
+            text = await e.DataView.GetTextAsync();
+        }
+
+        if (text is not null)
+        {
+            App.MainWindow!.AddLinks(text, navigate: true);
+        }
+    }
+}

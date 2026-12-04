@@ -1,0 +1,313 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="Haul.Views.SettingsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Page.Resources>
+        <Style x:Key="RowGrid" TargetType="Grid">
+            <Setter Property="ColumnSpacing" Value="16" />
+        </Style>
+    </Page.Resources>
+
+    <ScrollViewer>
+        <StackPanel Padding="{StaticResource PagePadding}" MaxWidth="900" HorizontalAlignment="Stretch" Spacing="4">
+            <TextBlock Text="Settings" Style="{StaticResource PageTitleStyle}" Margin="0,0,0,8" />
+
+            <TextBlock Text="Saving files" Style="{StaticResource SectionHeaderStyle}" />
+
+            <Border Style="{StaticResource CardStyle}">
+                <Grid Style="{StaticResource RowGrid}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <FontIcon Glyph="&#xE8B7;" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="Download folder" />
+                        <TextBlock x:Name="FolderText" Style="{StaticResource CaptionStyle}" />
+                    </StackPanel>
+                    <Button Grid.Column="2" Content="Change…" Click="OnChangeFolder" VerticalAlignment="Center" />
+                </Grid>
+            </Border>
+
+            <Border Style="{StaticResource CardStyle}">
+                <Grid Style="{StaticResource RowGrid}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <FontIcon Glyph="&#xE8F4;" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="A folder for each package" />
+                        <TextBlock Text="Files that belong together (like Movie.part1.rar, Movie.part2.rar) go into their own subfolder." Style="{StaticResource CaptionStyle}" />
+                    </StackPanel>
+                    <ToggleSwitch Grid.Column="2" x:Name="SubfolderToggle" OnContent="" OffContent="" MinWidth="0" Toggled="OnToggled" />
+                </Grid>
+            </Border>
+
+            <Border Style="{StaticResource CardStyle}">
+                <Grid Style="{StaticResource RowGrid}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <FontIcon Glyph="&#xE7B8;" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="Extract archives when they finish" />
+                        <TextBlock Text="ZIP, RAR, 7Z and TAR files are unpacked next to them, multi-part sets once every part is in." Style="{StaticResource CaptionStyle}" />
+                    </StackPanel>
+                    <ToggleSwitch Grid.Column="2" x:Name="ExtractToggle" OnContent="" OffContent="" MinWidth="0" Toggled="OnToggled" />
+                </Grid>
+            </Border>
+
+            <Border Style="{StaticResource CardStyle}">
+                <Grid Style="{StaticResource RowGrid}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <FontIcon Glyph="&#xE74D;" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="Delete archives after extracting" />
+                        <TextBlock Text="Only when extraction succeeds." Style="{StaticResource CaptionStyle}" />
+                    </StackPanel>
+                    <ToggleSwitch Grid.Column="2" x:Name="DeleteArchiveToggle" OnContent="" OffContent="" MinWidth="0" Toggled="OnToggled"
+                                  IsEnabled="{x:Bind ExtractToggle.IsOn, Mode=OneWay}" />
+                </Grid>
+            </Border>
+
+            <Border Style="{StaticResource CardStyle}">
+                <StackPanel Spacing="12">
+                    <Grid Style="{StaticResource RowGrid}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <FontIcon Glyph="&#xE8D7;" />
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock Text="Archive passwords" />
+                            <TextBlock Style="{StaticResource CaptionStyle}" TextWrapping="Wrap"
+                                       Text="Tried in turn on encrypted archives, the last one that worked first. Passwords you enter for an archive are added when they work. Stored encrypted for your Windows account." />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                            <ToggleButton x:Name="RevealPasswords" Content="Show" Click="OnRevealPasswords" />
+                            <Button Content="Add" Click="OnAddPassword" />
+                        </StackPanel>
+                    </Grid>
+                    <StackPanel x:Name="PasswordsPanel" Spacing="4" Margin="36,0,0,0" />
+                </StackPanel>
+            </Border>
+
+            <TextBlock Text="Speed and connections" Style="{StaticResource SectionHeaderStyle}" />
+
+            <Border Style="{StaticResource CardStyle}">
+                <Grid Style="{StaticResource RowGrid}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <FontIcon Glyph="&#xE8CB;" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="Downloads at the same time" />
+                        <TextBlock Text="The rest wait their turn." Style="{StaticResource CaptionStyle}" />
+                    </StackPanel>
+                    <NumberBox Grid.Column="2" x:Name="ConcurrentBox" Minimum="1" Maximum="20" SpinButtonPlacementMode="Inline" Width="140" ValueChanged="OnNumberChanged" />
+                </Grid>
+            </Border>
+
+            <Border Style="{StaticResource CardStyle}">
+                <Grid Style="{StaticResource RowGrid}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <FontIcon Glyph="&#xE968;" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="Connections per download" />
+                        <TextBlock Text="Large files are fetched in pieces over several connections at once, which is usually much faster. Some servers limit this." Style="{StaticResource CaptionStyle}" />
+                    </StackPanel>
+                    <NumberBox Grid.Column="2" x:Name="ConnectionsBox" Minimum="1" Maximum="32" SpinButtonPlacementMode="Inline" Width="140" ValueChanged="OnNumberChanged" />
+                </Grid>
+            </Border>
+
+            <Border Style="{StaticResource CardStyle}">
+                <Grid Style="{StaticResource RowGrid}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <FontIcon Glyph="&#xEC4A;" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="Speed limit (KB/s)" />
+                        <TextBlock Text="Shared by all downloads. 0 means no limit." Style="{StaticResource CaptionStyle}" />
+                    </StackPanel>
+                    <NumberBox Grid.Column="2" x:Name="SpeedBox" Minimum="0" Maximum="10000000" SmallChange="256" LargeChange="1024" SpinButtonPlacementMode="Inline" Width="140" ValueChanged="OnNumberChanged" />
+                </Grid>
+            </Border>
+
+            <Border Style="{StaticResource CardStyle}">
+                <Grid Style="{StaticResource RowGrid}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <FontIcon Glyph="&#xE72C;" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="Automatic retries" />
+                        <TextBlock Text="How often a failed download is tried again before it stays failed. Missing files (404) are not retried." Style="{StaticResource CaptionStyle}" />
+                    </StackPanel>
+                    <NumberBox Grid.Column="2" x:Name="RetriesBox" Minimum="0" Maximum="20" SpinButtonPlacementMode="Inline" Width="140" ValueChanged="OnNumberChanged" />
+                </Grid>
+            </Border>
+
+            <TextBlock Text="Schedule" Style="{StaticResource SectionHeaderStyle}" />
+
+            <Border Style="{StaticResource CardStyle}">
+                <StackPanel Spacing="12">
+                    <Grid Style="{StaticResource RowGrid}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <FontIcon Glyph="&#xE823;" />
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock Text="Start, pause or limit downloads at set times" />
+                            <TextBlock Style="{StaticResource CaptionStyle}" TextWrapping="Wrap"
+                                       Text="For example, download only at night: start at 01:00 and pause at 07:00. A pause puts the queue on hold; downloads you paused yourself stay paused. The PC has to be on for a rule to run." />
+                        </StackPanel>
+                        <Button Grid.Column="2" Content="Add rule" Click="OnAddRule" VerticalAlignment="Center" />
+                    </Grid>
+                    <StackPanel x:Name="RulesPanel" Spacing="4" Margin="36,0,0,0" />
+                </StackPanel>
+            </Border>
+
+            <TextBlock Text="Behavior" Style="{StaticResource SectionHeaderStyle}" />
+
+            <Border Style="{StaticResource CardStyle}">
+                <Grid Style="{StaticResource RowGrid}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <FontIcon Glyph="&#xE77F;" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="Watch the clipboard for links" />
+                        <TextBlock Text="Links you copy anywhere show up in the link grabber, ready to check and start." Style="{StaticResource CaptionStyle}" />
+                    </StackPanel>
+                    <ToggleSwitch Grid.Column="2" x:Name="ClipboardToggle" OnContent="" OffContent="" MinWidth="0" Toggled="OnToggled" />
+                </Grid>
+            </Border>
+
+            <Border Style="{StaticResource CardStyle}">
+                <Grid Style="{StaticResource RowGrid}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <FontIcon Glyph="&#xE768;" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="Resume unfinished downloads on start" />
+                        <TextBlock Text="Otherwise they wait, paused, until you start them." Style="{StaticResource CaptionStyle}" />
+                    </StackPanel>
+                    <ToggleSwitch Grid.Column="2" x:Name="ResumeToggle" OnContent="" OffContent="" MinWidth="0" Toggled="OnToggled" />
+                </Grid>
+            </Border>
+
+            <Border Style="{StaticResource CardStyle}">
+                <Grid Style="{StaticResource RowGrid}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <FontIcon Glyph="&#xE75B;" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="Keep running in the notification area" />
+                        <TextBlock Text="Closing the window keeps downloads going. Open Haul again from its icon next to the clock, or right-click the icon and choose Exit to quit." Style="{StaticResource CaptionStyle}" />
+                    </StackPanel>
+                    <ToggleSwitch Grid.Column="2" x:Name="TrayToggle" OnContent="" OffContent="" MinWidth="0" Toggled="OnToggled" />
+                </Grid>
+            </Border>
+
+            <Border Style="{StaticResource CardStyle}">
+                <Grid Style="{StaticResource RowGrid}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <FontIcon Glyph="&#xE7E8;" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="Keep the PC awake while downloading" />
+                        <TextBlock Text="Windows won't go to sleep on its own until downloads and extraction finish. The screen can still turn off." Style="{StaticResource CaptionStyle}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <ToggleSwitch Grid.Column="2" x:Name="KeepAwakeToggle" OnContent="" OffContent="" MinWidth="0" Toggled="OnToggled" />
+                </Grid>
+            </Border>
+
+            <Border Style="{StaticResource CardStyle}">
+                <Grid Style="{StaticResource RowGrid}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <FontIcon Glyph="&#xEA8F;" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="Notifications" />
+                        <TextBlock Text="A Windows notification when a download finishes or fails." Style="{StaticResource CaptionStyle}" />
+                    </StackPanel>
+                    <ToggleSwitch Grid.Column="2" x:Name="NotifyToggle" OnContent="" OffContent="" MinWidth="0" Toggled="OnToggled" />
+                </Grid>
+            </Border>
+
+            <Border Style="{StaticResource CardStyle}">
+                <Grid Style="{StaticResource RowGrid}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <FontIcon Glyph="&#xE790;" />
+                    <TextBlock Grid.Column="1" Text="App theme" VerticalAlignment="Center" />
+                    <ComboBox Grid.Column="2" x:Name="ThemeBox" Width="140" SelectionChanged="OnThemeChanged">
+                        <ComboBoxItem Content="Use system setting" Tag="System" />
+                        <ComboBoxItem Content="Light" Tag="Light" />
+                        <ComboBoxItem Content="Dark" Tag="Dark" />
+                    </ComboBox>
+                </Grid>
+            </Border>
+
+            <TextBlock Text="About" Style="{StaticResource SectionHeaderStyle}" />
+
+            <Border Style="{StaticResource CardStyle}" Margin="0,0,0,32">
+                <Grid Style="{StaticResource RowGrid}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Image Source="ms-appx:///Assets/AppLogo.png" Width="32" Height="32" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock x:Name="VersionText" Text="Haul" />
+                        <TextBlock Text="A fast, resumable download manager for Windows 11." Style="{StaticResource CaptionStyle}" />
+                    </StackPanel>
+                    <Button Grid.Column="2" Content="Open data folder" Click="OnOpenDataFolder" VerticalAlignment="Center" />
+                </Grid>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

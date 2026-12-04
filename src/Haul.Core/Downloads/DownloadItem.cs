@@ -1,0 +1,186 @@
+using System.Text.Json.Serialization;
+
+namespace Haul.Core.Downloads;
+
+public enum DownloadStatus
+{
+    Queued,
+    Connecting,
+    Downloading,
+    Paused,
+    Verifying,
+    Extracting,
+    Completed,
+    Failed,
+}
+
+/// <summary>A byte range of a download, fetched by its own connection.</summary>
+public enum ExtractState
+{
+    /// <summary>Not an archive, or extraction is off.</summary>
+    None,
+
+    /// <summary>Waiting for the other parts of the set to finish downloading.</summary>
+    Waiting,
+
+    Extracting,
+    Extracted,
+
+    /// <summary>Encrypted, and none of the saved passwords opens it.</summary>
+    NeedsPassword,
+
+    Failed,
+}
+
+public sealed class DownloadSegment
+{
+    private long _downloaded;
+    private long _end;
+
+    public long Start { get; set; }
+
+    /// <summary>Inclusive end offset, or -1 when the total size is unknown.</summary>
+    public long End
+    {
+        get => Volatile.Read(ref _end);
+        set => Volatile.Write(ref _end, value);
+    }
+
+    public long Downloaded
+    {
+        get => Volatile.Read(ref _downloaded);
+        set => Volatile.Write(ref _downloaded, value);
+    }
+
+    [JsonIgnore]
+    public long Position => Start + Downloaded;
+
+    [JsonIgnore]
+    public long Remaining => End < 0 ? -1 : Math.Max(0, End - Position + 1);
+
+    [JsonIgnore]
+    public bool IsComplete => End >= 0 && Position > End;
+
+    internal void AddDownloaded(long count) => Interlocked.Add(ref _downloaded, count);
+}
+
+/// <summary>One file being downloaded. Shared between the engine (writer) and the UI (reader).</summary>
+public sealed class DownloadItem
+{
+    private readonly Lock _segmentsGate = new();
+
+    public Guid Id { get; init; } = Guid.NewGuid();
+
+    public required string Url { get; set; }
+
+    /// <summary>The URL after redirects; used for the transfer itself.</summary>
+    public string? ResolvedUrl { get; set; }
+
+    public required string FileName { get; set; }
+
+    public required string Directory { get; set; }
+
+    public string Package { get; set; } = "";
+
+    /// <summary>Total size in bytes, or -1 when the server does not say.</summary>
+    public long TotalBytes { get; set; } = -1;
+
+    public bool SupportsRanges { get; set; }
+
+    public DownloadStatus Status { get; set; } = DownloadStatus.Queued;
+
+    public string? Error { get; set; }
+
+    public int Attempts { get; set; }
+
+    public DateTimeOffset AddedAt { get; init; } = DateTimeOffset.Now;
+
+    public DateTimeOffset? CompletedAt { get; set; }
+
+    /// <summary>Optional expected hash, "sha256:..." / "sha1:..." / "md5:...".</summary>
+    public string? ExpectedHash { get; set; }
+
+    public List<DownloadSegment> Segments { get; set; } = [];
+
+    /// <summary>Where unpacking this archive (or the set of parts it belongs to) stands.</summary>
+    public ExtractState Extraction { get; set; }
+
+    /// <summary>Why extraction failed or is on hold.</summary>
+    public string? ExtractMessage { get; set; }
+
+    /// <summary>The extracted file or folder.</summary>
+    public string? ExtractedTo { get; set; }
+
+    /// <summary>0..1 while <see cref="Extraction"/> is <see cref="ExtractState.Extracting"/>.</summary>
+    [JsonIgnore]
+    public double ExtractProgress { get; internal set; }
+
+    /// <summary>Current transfer speed in bytes/s, updated about once a second.</summary>
+    [JsonIgnore]
+    public double BytesPerSecond { get; internal set; }
+
+    [JsonIgnore]
+    public int ActiveConnections => _activeConnections;
+
+    [JsonIgnore]
+    internal int _activeConnections;
+
+    [JsonIgnore]
+    public string FullPath => Path.Combine(Directory, FileName);
+
+    [JsonIgnore]
+    public string PartPath => FullPath + ".haulpart";
+
+    [JsonIgnore]
+    public long ReceivedBytes
+    {
+        get
+        {
+            lock (_segmentsGate)
+            {
+                long sum = 0;
+                foreach (var s in Segments)
+                {
+                    sum += s.Downloaded;
+                }
+                return sum;
+            }
+        }
+    }
+
+    /// <summary>0..1, or null when the size is unknown.</summary>
+    [JsonIgnore]
+    public double? Progress => Status == DownloadStatus.Completed
+        ? 1
+        : TotalBytes > 0 ? Math.Clamp((double)ReceivedBytes / TotalBytes, 0, 1) : null;
+
+    [JsonIgnore]
+    public TimeSpan? Remaining => TotalBytes > 0 && BytesPerSecond > 1
+        ? TimeSpan.FromSeconds((TotalBytes - ReceivedBytes) / BytesPerSecond)
+        : null;
+
+    [JsonIgnore]
+    public bool IsActive => Status is DownloadStatus.Connecting or DownloadStatus.Downloading
+        or DownloadStatus.Verifying or DownloadStatus.Extracting;
+
+    [JsonIgnore]
+    public bool IsFinished => Status is DownloadStatus.Completed;
+
+    internal Lock SegmentsGate => _segmentsGate;
+
+    internal DownloadSegment[] SnapshotSegments()
+    {
+        lock (_segmentsGate)
+        {
+            return [.. Segments];
+        }
+    }
+
+    internal void ResetProgress()
+    {
+        lock (_segmentsGate)
+        {
+            Segments.Clear();
+        }
+    }
+}

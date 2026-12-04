@@ -1,0 +1,56 @@
+﻿using Haul.Services;
+using Microsoft.UI.Xaml;
+
+namespace Haul;
+
+public partial class App : Application
+{
+    public App()
+    {
+        InitializeComponent();
+        UnhandledException += (_, e) =>
+        {
+            // Keep the app (and running downloads) alive and tell the user instead of vanishing.
+            e.Handled = true;
+            LogCrash(e.Exception);
+            MainWindow?.ShowError("Something went wrong", e.Exception.Message);
+        };
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => LogCrash(e.ExceptionObject as Exception);
+        TaskScheduler.UnobservedTaskException += (_, e) =>
+        {
+            LogCrash(e.Exception);
+            e.SetObserved();
+        };
+    }
+
+    /// <summary>Appends to %LOCALAPPDATA%\Haul\crash.log so problems can be diagnosed later.</summary>
+    private static void LogCrash(Exception? ex)
+    {
+        try
+        {
+            var path = Path.Combine(AppServices.DataDirectory, "crash.log");
+            Directory.CreateDirectory(AppServices.DataDirectory);
+            File.AppendAllText(path, $"[{DateTimeOffset.Now:u}] {ex}{Environment.NewLine}{Environment.NewLine}");
+        }
+        catch (IOException)
+        {
+        }
+    }
+
+    public static MainWindow? MainWindow { get; private set; }
+
+    protected override void OnLaunched(LaunchActivatedEventArgs args)
+    {
+        AppServices.Initialize();
+
+        MainWindow = new MainWindow();
+        MainWindow.Activate();
+
+        // Links passed on the command line, e.g. Haul.exe https://example.com/file.zip
+        var text = string.Join(Environment.NewLine, Environment.GetCommandLineArgs().Skip(1));
+        if (!string.IsNullOrWhiteSpace(text))
+        {
+            MainWindow.AddLinks(text, navigate: true);
+        }
+    }
+}

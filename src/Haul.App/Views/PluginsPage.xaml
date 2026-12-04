@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="Haul.Views.PluginsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <ScrollViewer>
+        <StackPanel Padding="{StaticResource PagePadding}" MaxWidth="900" HorizontalAlignment="Stretch" Spacing="4">
+            <TextBlock Text="Plugins" Style="{StaticResource PageTitleStyle}" />
+            <TextBlock Style="{StaticResource CaptionStyle}" Margin="0,0,0,4"
+                       Text="Plugins look at the links you add and find the actual files behind them: the files of a GitHub release, the file behind a Dropbox share, everything in a server folder. They run in the link grabber before each link is checked." />
+
+            <TextBlock Text="Links" Style="{StaticResource SectionHeaderStyle}" />
+            <StackPanel x:Name="LinkPluginsPanel" Spacing="4" />
+
+            <TextBlock Text="Web pages" Style="{StaticResource SectionHeaderStyle}" />
+            <TextBlock Style="{StaticResource CaptionStyle}" Margin="0,-4,0,8"
+                       Text="Used when you add the address of a web page that no link plugin handles. Tried in this order." />
+            <StackPanel x:Name="PagePluginsPanel" Spacing="4" />
+
+            <Grid Margin="0,24,0,8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="Accounts" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
+                <Button Grid.Column="1" Click="OnAddAccount">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xE710;" FontSize="14" />
+                        <TextBlock Text="Add account" />
+                    </StackPanel>
+                </Button>
+            </Grid>
+            <TextBlock Style="{StaticResource CaptionStyle}" Margin="0,0,0,8"
+                       Text="Haul signs in to these sites when it fetches links and files from them, for private files and higher limits. Tokens and passwords are encrypted for your Windows account and only ever sent over HTTPS to the site they belong to." />
+            <StackPanel x:Name="AccountsPanel" Spacing="4" />
+            <TextBlock x:Name="NoAccountsText" Style="{StaticResource CaptionStyle}" Text="No accounts yet." Margin="0,4,0,0" />
+
+            <Border Style="{StaticResource CardStyle}" Margin="0,24,0,32" Background="{ThemeResource SubtleFillColorSecondaryBrush}">
+                <StackPanel Spacing="4">
+                    <TextBlock Text="What plugins don't do" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                    <TextBlock Style="{StaticResource CaptionStyle}"
+                               Text="Haul only uses public links, official APIs and accounts you add. It doesn't solve captchas, skip a site's waiting times or download limits, or download copy-protected video." />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

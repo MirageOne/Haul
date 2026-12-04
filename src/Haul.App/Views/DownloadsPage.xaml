@@ -1,0 +1,334 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="Haul.Views.DownloadsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="using:Haul.ViewModels"
+    xmlns:local="using:Haul.Views"
+    NavigationCacheMode="Required"
+    AllowDrop="True"
+    DragOver="OnDragOver"
+    Drop="OnDrop">
+
+    <Page.Resources>
+        <DataTemplate x:Key="DownloadTemplate" x:DataType="vm:DownloadItemViewModel">
+            <Grid ColumnSpacing="16" Margin="{x:Bind Indent, Mode=OneWay}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <Border Width="40" Height="40" CornerRadius="8" VerticalAlignment="Center"
+                        Background="{ThemeResource SubtleFillColorSecondaryBrush}">
+                    <FontIcon Glyph="{x:Bind Glyph, Mode=OneWay}" FontSize="18"
+                              Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                </Border>
+
+                <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+                    <TextBlock Text="{x:Bind FileName, Mode=OneWay}" Style="{StaticResource BodyStrongTextBlockStyle}"
+                               TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Item.Url}" />
+                    <ProgressBar
+                        Value="{x:Bind Percent, Mode=OneWay}"
+                        IsIndeterminate="{x:Bind IsIndeterminate, Mode=OneWay}"
+                        ShowPaused="{x:Bind IsPaused, Mode=OneWay}"
+                        ShowError="{x:Bind IsError, Mode=OneWay}"
+                        Visibility="{x:Bind ShowProgress, Mode=OneWay}"
+                        Margin="0,2" />
+                    <TextBlock Style="{StaticResource CaptionStyle}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap">
+                        <Run Text="{x:Bind SizeText, Mode=OneWay}" />
+                        <Run Text=" · " />
+                        <Run Text="{x:Bind Detail, Mode=OneWay}" />
+                    </TextBlock>
+                </StackPanel>
+
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                    <StackPanel MinWidth="96" VerticalAlignment="Center">
+                        <TextBlock Text="{x:Bind SpeedText, Mode=OneWay}" HorizontalAlignment="Right"
+                                   Style="{StaticResource BodyStrongTextBlockStyle}"
+                                   Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                        <TextBlock Text="{x:Bind StatusText, Mode=OneWay}" HorizontalAlignment="Right"
+                                   Style="{StaticResource CaptionStyle}" />
+                    </StackPanel>
+                    <Button Visibility="{x:Bind CanPause, Mode=OneWay}" Click="OnRowPause" Tag="{x:Bind}"
+                            Style="{StaticResource SubtleButtonStyle}" Width="36" Height="36" Padding="0"
+                            ToolTipService.ToolTip="Pause" AutomationProperties.Name="Pause">
+                        <FontIcon Glyph="&#xE769;" FontSize="14" />
+                    </Button>
+                    <Button Visibility="{x:Bind CanResume, Mode=OneWay}" Click="OnRowResume" Tag="{x:Bind}"
+                            Style="{StaticResource SubtleButtonStyle}" Width="36" Height="36" Padding="0"
+                            ToolTipService.ToolTip="Resume" AutomationProperties.Name="Resume">
+                        <FontIcon Glyph="&#xE768;" FontSize="14" />
+                    </Button>
+                    <Button Visibility="{x:Bind NeedsPassword, Mode=OneWay}" Click="OnRowPassword" Tag="{x:Bind}"
+                            Style="{StaticResource SubtleButtonStyle}" Width="36" Height="36" Padding="0"
+                            ToolTipService.ToolTip="Enter password" AutomationProperties.Name="Enter password">
+                        <FontIcon Glyph="&#xE8D7;" FontSize="14" />
+                    </Button>
+                    <Button Visibility="{x:Bind IsCompleted, Mode=OneWay}" Click="OnRowOpen" Tag="{x:Bind}"
+                            Style="{StaticResource SubtleButtonStyle}" Width="36" Height="36" Padding="0"
+                            ToolTipService.ToolTip="Open" AutomationProperties.Name="Open">
+                        <FontIcon Glyph="&#xE8A7;" FontSize="14" />
+                    </Button>
+                    <Button Click="OnRowFolder" Tag="{x:Bind}"
+                            Style="{StaticResource SubtleButtonStyle}" Width="36" Height="36" Padding="0"
+                            ToolTipService.ToolTip="Show in folder" AutomationProperties.Name="Show in folder">
+                        <FontIcon Glyph="&#xE838;" FontSize="14" />
+                    </Button>
+                </StackPanel>
+            </Grid>
+        </DataTemplate>
+
+        <DataTemplate x:Key="PackageTemplate" x:DataType="vm:PackageViewModel">
+            <Grid ColumnSpacing="16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <Button Click="OnTogglePackage" Tag="{x:Bind}" Width="40" Height="40" Padding="0" VerticalAlignment="Center"
+                        Style="{StaticResource SubtleButtonStyle}" ToolTipService.ToolTip="Show or hide the files" AutomationProperties.Name="Show or hide the files">
+                    <FontIcon Glyph="{x:Bind ChevronGlyph, Mode=OneWay}" FontSize="14" />
+                </Button>
+
+                <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xE8B7;" FontSize="16" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                        <TextBlock Text="{x:Bind Name, Mode=OneWay}" Style="{StaticResource BodyStrongTextBlockStyle}"
+                                   TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <ProgressBar
+                        Value="{x:Bind Percent, Mode=OneWay}"
+                        IsIndeterminate="{x:Bind IsIndeterminate, Mode=OneWay}"
+                        ShowPaused="{x:Bind IsPaused, Mode=OneWay}"
+                        ShowError="{x:Bind IsError, Mode=OneWay}"
+                        Visibility="{x:Bind ShowProgress, Mode=OneWay}"
+                        Margin="0,2" />
+                    <TextBlock Style="{StaticResource CaptionStyle}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap">
+                        <Run Text="{x:Bind SizeText, Mode=OneWay}" />
+                        <Run Text=" · " />
+                        <Run Text="{x:Bind Detail, Mode=OneWay}" />
+                    </TextBlock>
+                </StackPanel>
+
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                    <StackPanel MinWidth="96" VerticalAlignment="Center">
+                        <TextBlock Text="{x:Bind SpeedText, Mode=OneWay}" HorizontalAlignment="Right"
+                                   Style="{StaticResource BodyStrongTextBlockStyle}"
+                                   Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                        <TextBlock Text="{x:Bind StatusText, Mode=OneWay}" HorizontalAlignment="Right"
+                                   Style="{StaticResource CaptionStyle}" />
+                    </StackPanel>
+                    <Button Visibility="{x:Bind CanPause, Mode=OneWay}" Click="OnPackagePause" Tag="{x:Bind}"
+                            Style="{StaticResource SubtleButtonStyle}" Width="36" Height="36" Padding="0"
+                            ToolTipService.ToolTip="Pause package" AutomationProperties.Name="Pause package">
+                        <FontIcon Glyph="&#xE769;" FontSize="14" />
+                    </Button>
+                    <Button Visibility="{x:Bind CanResume, Mode=OneWay}" Click="OnPackageResume" Tag="{x:Bind}"
+                            Style="{StaticResource SubtleButtonStyle}" Width="36" Height="36" Padding="0"
+                            ToolTipService.ToolTip="Resume package" AutomationProperties.Name="Resume package">
+                        <FontIcon Glyph="&#xE768;" FontSize="14" />
+                    </Button>
+                    <Button Click="OnPackageFolder" Tag="{x:Bind}"
+                            Style="{StaticResource SubtleButtonStyle}" Width="36" Height="36" Padding="0"
+                            ToolTipService.ToolTip="Open folder" AutomationProperties.Name="Open folder">
+                        <FontIcon Glyph="&#xE838;" FontSize="14" />
+                    </Button>
+                </StackPanel>
+            </Grid>
+        </DataTemplate>
+
+        <local:DownloadRowTemplateSelector
+            x:Key="RowTemplateSelector"
+            PackageTemplate="{StaticResource PackageTemplate}"
+            DownloadTemplate="{StaticResource DownloadTemplate}" />
+    </Page.Resources>
+    <Grid Padding="{StaticResource PagePadding}" RowSpacing="12">
+        <VisualStateManager.VisualStateGroups>
+            <VisualStateGroup>
+                <VisualState x:Name="Wide">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="1000" />
+                    </VisualState.StateTriggers>
+                </VisualState>
+                <VisualState x:Name="Narrow">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="0" />
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="HeaderActions.(Grid.Row)" Value="1" />
+                        <Setter Target="HeaderActions.(Grid.Column)" Value="0" />
+                        <Setter Target="HeaderActions.HorizontalAlignment" Value="Left" />
+                        <Setter Target="HeaderActions.Margin" Value="0,12,0,0" />
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid.KeyboardAccelerators>
+            <KeyboardAccelerator Key="Delete" Invoked="OnDeleteAccelerator" />
+            <KeyboardAccelerator Key="A" Modifiers="Control" Invoked="OnSelectAllAccelerator" />
+        </Grid.KeyboardAccelerators>
+
+        <!-- Header -->
+        <Grid ColumnSpacing="12">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="Downloads" Style="{StaticResource PageTitleStyle}" />
+                <TextBlock Style="{StaticResource CaptionStyle}">
+                    <Run Text="{x:Bind ViewModel.Summary, Mode=OneWay}" />
+                    <Run Text="   " />
+                    <Run Text="{x:Bind ViewModel.TotalSpeedText, Mode=OneWay}" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" FontWeight="SemiBold" />
+                </TextBlock>
+            </StackPanel>
+
+            <StackPanel x:Name="HeaderActions" Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <Button Style="{StaticResource AccentButtonStyle}" Click="OnAddLinks" ToolTipService.ToolTip="Add links (Ctrl+N), or paste them anywhere with Ctrl+V">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xE710;" FontSize="14" />
+                        <TextBlock Text="Add links" />
+                    </StackPanel>
+                </Button>
+                <Button Click="OnResumeAll" ToolTipService.ToolTip="Start or resume everything">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xE768;" FontSize="14" />
+                        <TextBlock Text="Start all" />
+                    </StackPanel>
+                </Button>
+                <Button Click="OnPauseAll" ToolTipService.ToolTip="Pause everything">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xE769;" FontSize="14" />
+                        <TextBlock Text="Pause all" />
+                    </StackPanel>
+                </Button>
+                <DropDownButton x:Name="SpeedButton" ToolTipService.ToolTip="Speed limit" AutomationProperties.Name="Speed limit">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xEC4A;" FontSize="14" />
+                        <TextBlock x:Name="SpeedButtonText" Text="Unlimited" />
+                    </StackPanel>
+                    <DropDownButton.Flyout>
+                        <MenuFlyout x:Name="SpeedMenu" Placement="BottomEdgeAlignedRight" />
+                    </DropDownButton.Flyout>
+                </DropDownButton>
+                <Button ToolTipService.ToolTip="More" AutomationProperties.Name="More">
+                    <FontIcon Glyph="&#xE712;" FontSize="14" />
+                    <Button.Flyout>
+                        <MenuFlyout Placement="BottomEdgeAlignedRight" Opening="OnMoreMenuOpening">
+                            <MenuFlyoutSubItem x:Name="FinishMenu" Text="When downloads finish">
+                                <MenuFlyoutSubItem.Icon>
+                                    <FontIcon Glyph="&#xE7E8;" />
+                                </MenuFlyoutSubItem.Icon>
+                            </MenuFlyoutSubItem>
+                            <MenuFlyoutSeparator />
+                            <MenuFlyoutItem Text="Clear finished" Click="OnClearFinished">
+                                <MenuFlyoutItem.Icon>
+                                    <FontIcon Glyph="&#xE74D;" />
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                            <MenuFlyoutItem Text="Retry failed" Click="OnRetryFailed">
+                                <MenuFlyoutItem.Icon>
+                                    <FontIcon Glyph="&#xE72C;" />
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                            <MenuFlyoutSeparator />
+                            <MenuFlyoutItem Text="Expand all packages" Click="OnExpandAll">
+                                <MenuFlyoutItem.Icon>
+                                    <FontIcon Glyph="&#xE70D;" />
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                            <MenuFlyoutItem Text="Collapse all packages" Click="OnCollapseAll">
+                                <MenuFlyoutItem.Icon>
+                                    <FontIcon Glyph="&#xE70E;" />
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                            <MenuFlyoutSeparator />
+                            <MenuFlyoutItem Text="Open download folder" Click="OnOpenDownloadFolder">
+                                <MenuFlyoutItem.Icon>
+                                    <FontIcon Glyph="&#xE838;" />
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                        </MenuFlyout>
+                    </Button.Flyout>
+                </Button>
+            </StackPanel>
+        </Grid>
+
+        <!-- Filter and search -->
+        <Grid Grid.Row="1" ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="260" />
+            </Grid.ColumnDefinitions>
+            <SelectorBar x:Name="FilterBar" SelectionChanged="OnFilterChanged">
+                <SelectorBarItem Text="All" Tag="All" IsSelected="True" />
+                <SelectorBarItem Text="In progress" Tag="Active" />
+                <SelectorBarItem Text="Finished" Tag="Completed" />
+                <SelectorBarItem Text="Failed" Tag="Failed" />
+            </SelectorBar>
+            <AutoSuggestBox
+                Grid.Column="1"
+                VerticalAlignment="Center"
+                PlaceholderText="Search downloads"
+                QueryIcon="Find"
+                Text="{x:Bind ViewModel.Search, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+        </Grid>
+
+        <!-- Held by the schedule -->
+        <InfoBar Grid.Row="2" Margin="0"
+                 IsOpen="{x:Bind ViewModel.IsHeld, Mode=OneWay}" IsClosable="False" Severity="Informational"
+                 Title="On hold by your schedule" Message="{x:Bind ViewModel.HoldText, Mode=OneWay}">
+            <InfoBar.ActionButton>
+                <Button Content="Start now" Click="OnStartAnyway" />
+            </InfoBar.ActionButton>
+        </InfoBar>
+
+        <!-- The list -->
+        <ListView
+            x:Name="List"
+            Grid.Row="3"
+            Margin="-12,0,-12,0"
+            Padding="0,0,0,24"
+            ItemsSource="{x:Bind ViewModel.Items}"
+            ItemTemplateSelector="{StaticResource RowTemplateSelector}"
+            SelectionMode="Extended"
+            IsDoubleTapEnabled="True"
+            DoubleTapped="OnDoubleTapped"
+            ContextRequested="OnContextRequested">
+            <ListView.ItemContainerStyle>
+                <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                    <Setter Property="Margin" Value="0,2" />
+                    <Setter Property="Padding" Value="12,10" />
+                </Style>
+            </ListView.ItemContainerStyle>
+        </ListView>
+
+        <!-- Empty state -->
+        <StackPanel Grid.Row="3" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12" MaxWidth="420"
+                    Visibility="{x:Bind ViewModel.IsEmpty, Mode=OneWay}">
+            <FontIcon Glyph="&#xE896;" FontSize="56" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+            <TextBlock Text="Nothing downloading yet" HorizontalAlignment="Center" Style="{StaticResource SubtitleTextBlockStyle}" />
+            <TextBlock HorizontalAlignment="Center" TextAlignment="Center" Style="{StaticResource CaptionStyle}"
+                       Text="Copy a link anywhere and Haul picks it up, press Ctrl+V here, or drop links onto this window." />
+            <Button HorizontalAlignment="Center" Style="{StaticResource AccentButtonStyle}" Content="Add links" Click="OnAddLinks" Margin="0,8,0,0" />
+        </StackPanel>
+
+        <TextBlock Grid.Row="3" HorizontalAlignment="Center" VerticalAlignment="Center" Style="{StaticResource CaptionStyle}"
+                   Text="No downloads match." Visibility="{x:Bind ViewModel.HasNoMatches, Mode=OneWay}" />
+    </Grid>
+</Page>

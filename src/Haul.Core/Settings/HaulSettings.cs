@@ -1,0 +1,130 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Haul.Core.Settings;
+
+public enum AppTheme
+{
+    System,
+    Light,
+    Dark,
+}
+
+public sealed class HaulSettings
+{
+    public string DownloadDirectory { get; set; } = DefaultDownloadDirectory();
+
+    /// <summary>Put each package in its own subfolder of the download folder.</summary>
+    public bool SubfolderPerPackage { get; set; }
+
+    public int MaxConcurrentDownloads { get; set; } = 3;
+
+    public int ConnectionsPerDownload { get; set; } = 8;
+
+    /// <summary>Whole-app limit in KB/s; 0 means unlimited.</summary>
+    public int SpeedLimitKBps { get; set; }
+
+    /// <summary>Times a failed download is tried again on its own before it stays failed.</summary>
+    public int AutoRetries { get; set; } = 3;
+
+    public bool MonitorClipboard { get; set; } = true;
+
+    public bool ResumeOnStartup { get; set; } = true;
+
+    /// <summary>Closing the window keeps Haul running in the notification area.</summary>
+    public bool CloseToTray { get; set; } = true;
+
+    /// <summary>The one-time "still running in the notification area" hint was shown.</summary>
+    public bool TrayHintShown { get; set; }
+
+    public bool NotifyOnComplete { get; set; } = true;
+
+    /// <summary>Stop Windows from going to sleep on its own while downloads run.</summary>
+    public bool KeepAwake { get; set; } = true;
+
+    public bool ExtractArchives { get; set; }
+
+    public bool DeleteArchiveAfterExtract { get; set; }
+
+    public AppTheme Theme { get; set; } = AppTheme.System;
+
+    /// <summary>Ids of plugins the user turned off.</summary>
+    public List<string> DisabledPlugins { get; set; } = [];
+
+    /// <summary>Times to start or pause downloads, or change the speed limit.</summary>
+    public List<ScheduleRule> Schedule { get; set; } = [];
+
+    public HaulSettings Clone()
+    {
+        var copy = (HaulSettings)MemberwiseClone();
+        copy.DisabledPlugins = [.. DisabledPlugins];
+        copy.Schedule = [.. Schedule.Select(r => r.Clone())];
+        return copy;
+    }
+
+    public static string DefaultDownloadDirectory() =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+}
+
+public sealed class SettingsStore
+{
+    private static readonly JsonSerializerOptions Json = new()
+    {
+        WriteIndented = true,
+        Converters = { new JsonStringEnumConverter() },
+    };
+
+    private readonly string _path;
+
+    public SettingsStore(string path)
+    {
+        _path = path;
+        Current = Load();
+    }
+
+    public HaulSettings Current { get; private set; }
+
+    public event EventHandler? Changed;
+
+    public void Update(Action<HaulSettings> change)
+    {
+        var next = Current.Clone();
+        change(next);
+        next.MaxConcurrentDownloads = Math.Clamp(next.MaxConcurrentDownloads, 1, 20);
+        next.ConnectionsPerDownload = Math.Clamp(next.ConnectionsPerDownload, 1, 32);
+        next.SpeedLimitKBps = Math.Max(0, next.SpeedLimitKBps);
+        next.AutoRetries = Math.Clamp(next.AutoRetries, 0, 20);
+        Current = next;
+        AtomicFile.WriteAllText(_path, JsonSerializer.Serialize(next, Json));
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    private HaulSettings Load()
+    {
+        try
+        {
+            if (File.Exists(_path))
+            {
+                return JsonSerializer.Deserialize<HaulSettings>(File.ReadAllText(_path), Json) ?? new HaulSettings();
+            }
+        }
+        catch (Exception ex) when (ex is JsonException or IOException)
+        {
+            // A damaged settings file should not stop the app from starting.
+        }
+
+        return new HaulSettings();
+    }
+}
+
+internal static class AtomicFile
+{
+    /// <summary>Writes through a temp file so a crash never leaves a half-written file behind.</summary>
+    public static void WriteAllText(string path, string contents)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var temp = path + ".tmp";
+        File.WriteAllText(temp, contents);
+        File.Move(temp, path, overwrite: true);
+    }
+}

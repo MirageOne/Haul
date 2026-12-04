@@ -1,0 +1,90 @@
+# Haul
+
+A fast, resumable download manager for Windows 11, built from scratch with WinUI 3 and .NET 10. It is inspired by
+JDownloader's workflow (link grabber → queue → post-processing) and reimagined as a native, modern Windows app.
+
+## Features
+
+- **Multi-connection downloads.** Large files are split across up to 32 parallel connections. When a connection
+  finishes early it takes over half of the biggest remaining piece, so every connection stays busy until the end.
+- **Adapts to the server.** If a server limits connections (HTTP 429 / 503), Haul drops the extra connections and
+  carries on with the ones that work. Servers without range support fall back to a single stream.
+- **Resume anything resumable.** Progress is saved to `%LOCALAPPDATA%\Haul\downloads.json`. Pausing, closing the app
+  or losing the network keeps every byte already received. Unfinished data lives in `<file>.haulpart`.
+- **Link grabber.** Paste any text (a list, HTML, a chat message), press Ctrl+V anywhere, drop links onto the window,
+  or just copy links while clipboard monitoring is on. Each link is checked first: its real file name, size, and
+  whether it can resume. Related files (`Movie.part1.rar`, `Movie.part2.rar`) are grouped into packages.
+- **Plugins.** Links are run through plugins before they're checked: a GitHub release becomes its files (verified
+  against GitHub's SHA-256), a GitHub file view becomes the raw file, a repository becomes a ZIP of its code, Dropbox and
+  Google Drive share links download the file, a server's "Index of" folder becomes its files, and any other web page
+  becomes the files it links to. Each plugin can be turned off on the Plugins page.
+- **Accounts.** Add a token or user name and password for a site (e.g. a GitHub token for private repos and higher
+  limits). Secrets are encrypted with Windows DPAPI, sent only over HTTPS, and never follow a redirect to another site.
+- **Reliable connecting.** When a site has several addresses and some are unreachable from your network, Haul tries the
+  next one after 250 ms instead of waiting out a dead one (Happy Eyeballs, RFC 8305).
+- **Packages.** Downloads that belong together show as one package with combined progress, speed and status, and
+  fold away with a click. Rename a package, move downloads into another package (or a new one) to merge or split them,
+  pause, resume or extract a whole package at once, or move it to another folder: finished files and their extracted
+  output move along, and running downloads carry on from the new place.
+- **Queue.** Choose how many downloads run at once. Downloads can be paused, resumed, moved to the front of the
+  queue, retried automatically with backoff, or searched and filtered.
+- **Speed limit** shared by every download, switchable from the toolbar.
+- **Schedule.** Rules like "every day at 01:00, start downloads" and "at 07:00, pause downloads", or "weekdays at 08:00,
+  limit speed to 500 KB/s", set up in Settings. A pause puts the queue on hold: downloads wait their turn and carry on
+  by themselves at the next start, while ones you paused yourself stay paused. Haul works out where the schedule
+  stands when it starts, a banner shows when downloads continue, and "Start now" overrides a hold until the next pause.
+- **Keeps the PC awake** while downloads run, are about to be retried, or are being extracted (a Windows power
+  request; the screen can still turn off). Can be turned off in Settings.
+- **When downloads finish**, Haul can close itself, sleep, hibernate or shut down the PC (from the ⋯ menu or the tray
+  icon; sleep and hibernate only where the PC supports them). A one-minute countdown lets you cancel, new downloads
+  push it back, and the choice applies once, so it never surprises you on a later day.
+- **Extraction.** ZIP, RAR (versions 2 to 5), 7z, TAR and TAR.GZ, including multi-part sets (`.part1.rar`, `.rar` +
+  `.r00`, `.7z.001`, `.zip` + `.z01`) and encrypted archives (ZipCrypto, AES, RAR with encrypted names). A set is
+  extracted once all of its parts have downloaded. Encrypted archives are tried with your saved passwords, the last one
+  that worked first; if none fits, Haul asks for one, and remembers it (encrypted for your Windows account) once it works.
+  One file or folder lands directly in the download folder instead of in an extra folder; an archive that only wraps
+  another one (a `.tar` inside a `.gz`) is unpacked all the way. Entry names can't write outside the output folder, and
+  links inside archives are skipped. Checksum verification after download is optional.
+- **Runs in the notification area.** Closing the window keeps downloads going; the tray icon shows live speed in its tooltip,
+  reopens Haul on click, and its menu offers paste links, start / pause all, a speed limit and Exit.
+- **Windows 11 native.** Mica, Fluent controls, light and dark themes, toast notifications with Open / Show in
+  folder buttons, adaptive layout for narrow or portrait screens, and a single running instance
+  (`Haul.exe <links>` hands the links to the open window).
+- **Safe by default.** Never overwrites an existing file (it becomes `name (2).ext`), cleans up file names that
+  Windows can't use, and sends deleted downloads to the Recycle Bin.
+
+## Build and run
+
+Requires the .NET 10 SDK on Windows 11.
+
+```powershell
+dotnet build src\Haul.App
+.\src\Haul.App\bin\Debug\net10.0-windows10.0.26100.0\win-x64\Haul.exe
+```
+
+Run the tests:
+
+```powershell
+dotnet test tests\Haul.Core.Tests
+```
+
+Make a portable single-file `Haul.exe` (in `artifacts\`):
+
+```powershell
+.\publish.ps1
+```
+
+## Layout
+
+| Path | What's there |
+| --- | --- |
+| `src/Haul.Core` | UI-free engine: `SegmentedDownloader`, `DownloadManager` (queue, retries, persistence, extraction), `FastConnect`, `LinkExtractor`, `LinkProbe`, `Archives/` (`ArchiveExtractor`, `ArchiveNames`, `PasswordStore`), `Plugins/` (`ILinkPlugin`, `IPagePlugin`, built-ins), `Accounts/`, settings |
+| `src/Haul.App` | WinUI 3 app: Downloads, Link grabber and Settings pages, view models, clipboard and notification services |
+| `tests/Haul.Core.Tests` | Engine tests against an in-memory HTTP server that can drop connections, refuse ranges and limit connections |
+| `tools/make-icon.ps1` | Regenerates the app icon |
+
+## Not yet included
+
+Things JDownloader has that Haul doesn't yet: a browser extension and loading
+third-party plugin DLLs. By design Haul does not solve captchas, get around a site's waiting times or download limits,
+or download copy-protected video.

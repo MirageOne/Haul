@@ -22,7 +22,10 @@ $ErrorActionPreference = "Stop"
 $root = Resolve-Path (Join-Path $PSScriptRoot "..")
 $tag = "v$Version"
 
-if (-not $env:GITHUB_TOKEN) { throw "Set `$env:GITHUB_TOKEN to a GitHub token that can create releases first." }
+# The token: this session's GITHUB_TOKEN, or one saved for your Windows account.
+$token = $env:GITHUB_TOKEN
+if (-not $token) { $token = [Environment]::GetEnvironmentVariable("GITHUB_TOKEN", "User") }
+if (-not $token) { throw "Set GITHUB_TOKEN to a GitHub token that can create releases first." }
 if (git -C $root status --porcelain) { throw "Commit or stash your changes first: the release is built from a clean tree." }
 if (git -C $root tag --list $tag) { throw "Tag $tag already exists." }
 if ($NotesFile) { $Notes = Get-Content $NotesFile -Raw }
@@ -45,14 +48,17 @@ foreach ($arch in @("x64") + $(if ($Arm64) { @("arm64") } else { @() })) {
 }
 
 # 3. Commit, tag, push
-git -C $root add $props $manifest
-git -C $root commit -m "Release $tag"
-git -C $root tag -a $tag -m "Haul $Version"
-git -C $root push
-git -C $root push origin $tag
+function Invoke-Git { git -C $root @args; if ($LASTEXITCODE) { throw "git $($args -join ' ') failed." } }
+if (git -C $root status --porcelain) {
+    Invoke-Git add $props $manifest
+    Invoke-Git commit -m "Release $tag"
+    Invoke-Git push
+}
+Invoke-Git tag -a $tag -m "Haul $Version"
+Invoke-Git push origin $tag
 
 # 4. The release, with its files
-$headers = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json"; "X-GitHub-Api-Version" = "2022-11-28" }
+$headers = @{ Authorization = "Bearer $token"; Accept = "application/vnd.github+json"; "X-GitHub-Api-Version" = "2022-11-28" }
 $body = @{ tag_name = $tag; name = "Haul $Version"; body = $Notes; draft = $false; prerelease = $false } | ConvertTo-Json
 $release = Invoke-RestMethod -Method Post -Uri "https://api.github.com/repos/$Repository/releases" -Headers $headers -Body $body -ContentType "application/json"
 foreach ($file in $files) {

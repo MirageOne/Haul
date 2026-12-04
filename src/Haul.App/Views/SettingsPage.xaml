@@ -333,6 +333,22 @@
                 </Grid>
             </Border>
 
+            <Border Style="{StaticResource CardStyle}">
+                <Grid Style="{StaticResource RowGrid}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <FontIcon Glyph="&#xE81C;" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="Keep a history of downloads" />
+                        <TextBlock Text="Finished downloads stay listed on the History page after you remove them, and links to them count as duplicates." Style="{StaticResource CaptionStyle}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <ToggleSwitch Grid.Column="2" x:Name="HistoryToggle" OnContent="" OffContent="" MinWidth="0" Toggled="OnToggled" />
+                </Grid>
+            </Border>
+
             <TextBlock Text="About" Style="{StaticResource SectionHeaderStyle}" />
 
             <Border Style="{StaticResource CardStyle}" Margin="0,0,0,32">

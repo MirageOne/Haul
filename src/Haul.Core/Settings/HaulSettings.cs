@@ -45,6 +45,9 @@ public sealed class HaulSettings
 
     public bool NotifyOnComplete { get; set; } = true;
 
+    /// <summary>Remember finished downloads after they leave the list (and count them as duplicates).</summary>
+    public bool KeepHistory { get; set; } = true;
+
     /// <summary>Stop Windows from going to sleep on its own while downloads run.</summary>
     public bool KeepAwake { get; set; } = true;
 

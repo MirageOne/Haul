@@ -21,8 +21,8 @@ JDownloader's workflow (link grabber → queue → post-processing) and reimagin
   several jobs separated by blank lines, or the same as JSON); Settings can also start every watched list right away.
 - **Duplicate detection.** The link grabber flags links Haul already has, and unticks them: the same link (also over
   http/https or after a redirect) already in your list or downloaded, the same file name and size from another site,
-  or a file of that name and size already in the folder it would be saved to. Tick one to download it anyway, or
-  remove them all from the ⋯ menu.
+  a file of that name and size already in the folder it would be saved to, or something in your download history.
+  Tick one to download it anyway, or remove them all from the ⋯ menu.
 - **Mirrors.** Links to the same file on different sites (same name and size) become one download, with the others as
   mirrors; add more later with right-click > Add mirror. When a link fails for good, or keeps failing after its
   retries, Haul moves on to the next mirror and carries on from where it stopped if that site has the same file
@@ -39,6 +39,10 @@ JDownloader's workflow (link grabber → queue → post-processing) and reimagin
   fold away with a click. Rename a package, move downloads into another package (or a new one) to merge or split them,
   pause, resume or extract a whole package at once, or move it to another folder: finished files and their extracted
   output move along, and running downloads carry on from the new place.
+- **History.** Every finished download is listed on the History page, newest first, and stays there after you
+  remove it from the downloads list: search it, open the file or its folder, copy the link, download it again (through
+  the link grabber), or remove entries. Links to something in the history count as duplicates ("Downloaded before").
+  Kept in `%LOCALAPPDATA%\Haul\history.json` (up to 20,000 entries); can be turned off in Settings.
 - **Queue.** Choose how many downloads run at once. Downloads can be paused, resumed, moved to the front of the
   queue, retried automatically with backoff, or searched and filtered.
 - **Speed limit** shared by every download, switchable from the toolbar.

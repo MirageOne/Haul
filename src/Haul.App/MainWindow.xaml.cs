@@ -477,6 +477,7 @@ public sealed partial class MainWindow : Window
             {
                 "grabber" => typeof(LinkGrabberPage),
                 "plugins" => typeof(PluginsPage),
+                "history" => typeof(HistoryPage),
                 _ => typeof(DownloadsPage),
             };
 

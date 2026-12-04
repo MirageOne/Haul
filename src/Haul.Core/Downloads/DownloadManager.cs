@@ -52,11 +52,13 @@ public sealed class DownloadManager : IAsyncDisposable
     private readonly HashSet<string> _extracting = [];
     private readonly SemaphoreSlim _extractGate = new(1, 1);
 
-    public DownloadManager(HttpClient http, DownloadStore store, Func<HaulSettings> settings, PasswordStore? passwords = null)
+    public DownloadManager(HttpClient http, DownloadStore store, Func<HaulSettings> settings, PasswordStore? passwords = null,
+        HistoryStore? history = null)
     {
         _store = store;
         _settings = settings;
         Passwords = passwords ?? new PasswordStore(null);
+        History = history ?? new HistoryStore(null);
         _downloader = new SegmentedDownloader(http, Limiter);
         _ticker = TickAsync(_shutdown.Token);
     }
@@ -65,6 +67,9 @@ public sealed class DownloadManager : IAsyncDisposable
 
     /// <summary>Passwords tried on encrypted archives.</summary>
     public PasswordStore Passwords { get; }
+
+    /// <summary>Finished downloads, remembered after they leave the list.</summary>
+    public HistoryStore History { get; }
 
     /// <summary>Raised on a worker thread when an archive (set) was extracted. The item is its first part.</summary>
     public event EventHandler<DownloadItem>? Extracted;
@@ -230,6 +235,11 @@ public sealed class DownloadManager : IAsyncDisposable
                     }
                 }
             }
+        }
+
+        if (_settings().KeepHistory && History.Find(request.Url, request.ResolvedUrl, name, request.Size) is { } entry)
+        {
+            return new Duplicate(DuplicateKind.DownloadedBefore, null, entry.FullPath, entry);
         }
 
         if (request.Size > 0)
@@ -718,6 +728,10 @@ public sealed class DownloadManager : IAsyncDisposable
             item.CompletedAt = DateTimeOffset.Now;
             item.MirrorSwitches = 0;
             item.BytesPerSecond = 0;
+            if (settings.KeepHistory)
+            {
+                History.Add(item);
+            }
             Completed?.Invoke(this, item);
             AfterDownload(item);
         }

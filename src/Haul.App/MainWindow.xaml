@@ -61,6 +61,11 @@
                         <InfoBadge x:Name="GrabberBadge" Visibility="Collapsed" />
                     </NavigationViewItem.InfoBadge>
                 </NavigationViewItem>
+                <NavigationViewItem Content="History" Tag="history">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE81C;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
                 <NavigationViewItem Content="Plugins" Tag="plugins">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xEA86;" />

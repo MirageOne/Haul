@@ -10,15 +10,19 @@ public enum DuplicateKind
 
     /// <summary>Not in the list, but a file with the same name and size is already in the target folder.</summary>
     OnDisk,
+
+    /// <summary>Not in the list any more, but the history says it was downloaded.</summary>
+    DownloadedBefore,
 }
 
 /// <summary>Why a link counts as a duplicate: the download it matches, or the file it matches.</summary>
-public sealed record Duplicate(DuplicateKind Kind, DownloadItem? Item, string? Path)
+public sealed record Duplicate(DuplicateKind Kind, DownloadItem? Item, string? Path, HistoryEntry? Entry = null)
 {
     public string Describe() => Kind switch
     {
         DuplicateKind.InList => "Already in your list",
         DuplicateKind.Downloaded => "Already downloaded",
+        DuplicateKind.DownloadedBefore => $"Downloaded before, {Entry?.CompletedAt.ToLocalTime():d}",
         _ => "Already in the folder",
     };
 }

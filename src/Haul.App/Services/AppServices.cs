@@ -24,6 +24,8 @@ public static class AppServices
 
     public static PasswordStore Passwords { get; private set; } = null!;
 
+    public static HistoryStore History { get; private set; } = null!;
+
     public static void Initialize()
     {
         Directory.CreateDirectory(DataDirectory);
@@ -32,11 +34,18 @@ public static class AppServices
         Http = HaulHttp.Create(Accounts);
         Plugins = new PluginHost(Http, id => !Settings.Current.DisabledPlugins.Contains(id));
         Passwords = new PasswordStore(Path.Combine(DataDirectory, "passwords.dat"));
-        Downloads = new DownloadManager(Http, new DownloadStore(Path.Combine(DataDirectory, "downloads.json")), () => Settings.Current, Passwords);
+        History = new HistoryStore(Path.Combine(DataDirectory, "history.json"));
+        Downloads = new DownloadManager(Http, new DownloadStore(Path.Combine(DataDirectory, "downloads.json")), () => Settings.Current,
+            Passwords, History);
         Settings.Changed += (_, _) => Downloads.ApplySettings();
         Downloads.ApplySettings();
         SchedulerService.Initialize();
         Downloads.Load();
+        if (History.IsNew)
+        {
+            // The first time: start the history with what the list already finished.
+            History.Add(Downloads.Items.Where(i => i.Status == DownloadStatus.Completed).Select(HistoryEntry.From));
+        }
         NotificationService.Initialize();
         FinishActions.Initialize();
     }

@@ -285,6 +285,7 @@ public sealed partial class SettingsPage : Page
         SpeedBox.Value = s.SpeedLimitKBps;
         RetriesBox.Value = s.AutoRetries;
         ClipboardToggle.IsOn = s.MonitorClipboard;
+        HistoryToggle.IsOn = s.KeepHistory;
         ShowWatchFolder(s);
         ResumeToggle.IsOn = s.ResumeOnStartup;
         TrayToggle.IsOn = s.CloseToTray;
@@ -311,6 +312,7 @@ public sealed partial class SettingsPage : Page
             s.VerifyChecksums = VerifyToggle.IsOn;
             s.DeleteArchiveAfterExtract = DeleteArchiveToggle.IsOn;
             s.MonitorClipboard = ClipboardToggle.IsOn;
+            s.KeepHistory = HistoryToggle.IsOn;
             s.WatchFolderAutoStart = WatchAutoStartBox.IsChecked == true;
             s.ResumeOnStartup = ResumeToggle.IsOn;
             s.CloseToTray = TrayToggle.IsOn;

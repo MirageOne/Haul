@@ -46,6 +46,9 @@ JDownloader's workflow (link grabber → queue → post-processing) and reimagin
   `.r00`, `.7z.001`, `.zip` + `.z01`) and encrypted archives (ZipCrypto, AES, RAR with encrypted names). A set is
   extracted once all of its parts have downloaded. Encrypted archives are tried with your saved passwords, the last one
   that worked first; if none fits, Haul asks for one, and remembers it (encrypted for your Windows account) once it works.
+  A password given next to the links ("Password: abc", "pw: abc", also in copied HTML) is picked up with them, or set
+  one for a package in the link grabber's ⋯ menu (or with right-click > Archive password later), so Haul never has to
+  stop and ask.
   One file or folder lands directly in the download folder instead of in an extra folder; an archive that only wraps
   another one (a `.tar` inside a `.gz`) is unpacked all the way. Entry names can't write outside the output folder, and
   links inside archives are skipped.

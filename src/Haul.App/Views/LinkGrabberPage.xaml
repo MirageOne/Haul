@@ -64,6 +64,12 @@
                                     <FontIcon Glyph="&#xE8C9;" />
                                 </MenuFlyoutItem.Icon>
                             </MenuFlyoutItem>
+                            <MenuFlyoutItem Text="Archive password…" Click="OnSetPassword">
+                                <MenuFlyoutItem.Icon>
+                                    <FontIcon Glyph="&#xE8D7;" />
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                            <MenuFlyoutSeparator />
                             <MenuFlyoutItem Text="Remove duplicates" Click="OnRemoveDuplicates">
                                 <MenuFlyoutItem.Icon>
                                     <FontIcon Glyph="&#xE8C8;" />
@@ -156,11 +162,16 @@
                                     <Run Text="{x:Bind SizeText, Mode=OneWay}" FontWeight="SemiBold" />
                                 </TextBlock>
                             </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon Glyph="&#xE8D7;" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                      Visibility="{x:Bind HasPassword, Mode=OneWay}"
+                                      ToolTipService.ToolTip="Has an archive password" AutomationProperties.Name="Has an archive password" />
                             <TextBlock Style="{StaticResource CaptionStyle}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap">
                                 <Run Text="{x:Bind Package, Mode=OneWay}" />
                                 <Run Text=" · " />
                                 <Run Text="{x:Bind Url}" />
                             </TextBlock>
+                            </StackPanel>
                         </StackPanel>
                     </Grid>
                 </DataTemplate>

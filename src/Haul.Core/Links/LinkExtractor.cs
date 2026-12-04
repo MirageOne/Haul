@@ -39,6 +39,40 @@ public static partial class LinkExtractor
         return result;
     }
 
+    // "Password: abc", "pw = abc", "Passwort: abc", "Pass: www.site.com"; a word followed by : or = and one token.
+    [GeneratedRegex(@"(?<![\p{L}\d])(?:archive\s+|rar\s+|zip\s+)?(?:password|passwort|kennwort|mot\s+de\s+passe|contrase(?:ñ|n)a|pass|pwd|pw)\s*[:=]\s*(?<pw>[^\s<>]+)", RegexOptions.IgnoreCase)]
+    private static partial Regex PasswordRegex();
+
+    [GeneratedRegex(@"<[^>]*>")]
+    private static partial Regex TagRegex();
+
+    /// <summary>
+    /// Archive passwords given in the text next to the links ("Password: abc"), in the order they appear.
+    /// </summary>
+    public static IReadOnlyList<string> ExtractPasswords(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return [];
+        }
+
+        var plain = WebUtility.HtmlDecode(TagRegex().Replace(text, " "));
+        var result = new List<string>();
+        foreach (Match match in PasswordRegex().Matches(plain))
+        {
+            var password = match.Groups["pw"].Value.Trim('"', '\'', '`', '“', '”', '«', '»');
+            if (password.Length is > 0 and <= 128
+                && !password.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+                && !password.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+                && !result.Contains(password))
+            {
+                result.Add(password);
+            }
+        }
+
+        return result;
+    }
+
     /// <summary>
     /// A package name for a file, so that "Movie.part1.rar" and "Movie.part2.rar" land together.
     /// </summary>

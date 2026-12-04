@@ -253,6 +253,41 @@ public sealed partial class DownloadsPage : Page
 
     private void OnRowPassword(object sender, RoutedEventArgs e) => _ = AskPasswordAsync(((DownloadItemViewModel)((FrameworkElement)sender).Tag).Item);
 
+    /// <summary>Sets the password the downloads' archives are extracted with.</summary>
+    private async Task SetPasswordAsync(List<DownloadItem> items)
+    {
+        var box = new TextBox
+        {
+            Header = "Password",
+            PlaceholderText = "Leave empty for none",
+            Text = items.Select(i => i.Password).FirstOrDefault(p => !string.IsNullOrEmpty(p)) ?? "",
+        };
+        var panel = new StackPanel { Spacing = 12, MinWidth = 360 };
+        panel.Children.Add(new TextBlock
+        {
+            Text = items.Count == 1
+                ? $"{items[0].FileName} is extracted with this password."
+                : $"These {items.Count} downloads are extracted with this password.",
+            TextWrapping = TextWrapping.Wrap,
+        });
+        panel.Children.Add(box);
+
+        var dialog = new ContentDialog
+        {
+            Title = "Archive password",
+            Content = panel,
+            PrimaryButtonText = "Save",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary,
+        };
+        dialog.Opened += (_, _) => { box.Focus(FocusState.Programmatic); box.SelectAll(); };
+
+        if (await DialogService.ShowAsync(dialog, this) == ContentDialogResult.Primary)
+        {
+            Manager.SetPassword(items, box.Text.Trim());
+        }
+    }
+
     /// <summary>Asks for an archive's password and extracts it with that.</summary>
     private async Task AskPasswordAsync(DownloadItem item)
     {
@@ -404,6 +439,10 @@ public sealed partial class DownloadsPage : Page
         });
 
         Add(menu, "Move to package…", "\uE8F1", () => _ = MoveToPackageAsync(items));
+        if (items.Any(DownloadManager.IsArchive))
+        {
+            Add(menu, "Archive password…", "\uE8D7", () => _ = SetPasswordAsync(items));
+        }
         Add(menu, "Change folder…", "\uE8DE", () => _ = ChangeFolderAsync(items));
 
         menu.Items.Add(new MenuFlyoutSeparator());

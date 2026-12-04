@@ -77,6 +77,13 @@ public sealed partial class LinkRowViewModel : ObservableObject
     [ObservableProperty]
     public partial bool IsOffline { get; set; }
 
+    /// <summary>The archive password to extract it with.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPassword))]
+    public partial string? Password { get; set; }
+
+    public bool HasPassword => !string.IsNullOrEmpty(Password);
+
     /// <summary>What Haul already has of this link, if anything.</summary>
     public Duplicate? Duplicate { get; private set; }
 
@@ -109,6 +116,7 @@ public sealed partial class LinkRowViewModel : ObservableObject
         SupportsRanges = Probe?.SupportsRanges ?? false,
         ResolvedUrl = Probe?.FinalUri?.AbsoluteUri,
         ExpectedHash = ExpectedHash,
+        Password = Password,
         Start = start,
     };
 
@@ -167,11 +175,18 @@ public sealed partial class LinkGrabberViewModel : ObservableObject
     [ObservableProperty]
     public partial string Summary { get; set; } = "";
 
-    /// <summary>Adds the links found in <paramref name="text"/>. Returns how many were new.</summary>
+    /// <summary>The password found in the text last given to <see cref="AddText"/>, if any.</summary>
+    public string? FoundPassword { get; private set; }
+
+    /// <summary>
+    /// Adds the links found in <paramref name="text"/>. Returns how many were new. A password given in the
+    /// text ("Password: abc") goes with them.
+    /// </summary>
     public int AddText(string text)
     {
         var existing = Rows.Select(r => r.Url).ToHashSet();
         var added = 0;
+        FoundPassword = LinkExtractor.ExtractPasswords(text).FirstOrDefault();
         foreach (var uri in LinkExtractor.Extract(text))
         {
             if (!existing.Add(uri.AbsoluteUri))
@@ -180,6 +195,7 @@ public sealed partial class LinkGrabberViewModel : ObservableObject
             }
 
             var row = NewRow(uri);
+            row.Password = FoundPassword;
             Rows.Add(row);
             CheckDuplicate(row);
             added++;
@@ -253,6 +269,7 @@ public sealed partial class LinkGrabberViewModel : ObservableObject
                 }
 
                 var child = NewRow(link.Url, link, resolution.PluginName);
+                child.Password = row.Password;
                 Rows.Insert(Math.Min(index++, Rows.Count), child);
                 CheckDuplicate(child);
                 _ = ProbeAsync(child);
@@ -319,6 +336,24 @@ public sealed partial class LinkGrabberViewModel : ObservableObject
     public void RemoveOffline() => Remove(Rows.Where(r => r.State == LinkState.Offline));
 
     public void RemoveDuplicates() => Remove(Rows.Where(r => r.IsDuplicate));
+
+    /// <summary>
+    /// The rows a package password applies to: every link in the packages of <paramref name="selected"/>,
+    /// or every link when nothing is selected.
+    /// </summary>
+    public List<LinkRowViewModel> PackageRows(IEnumerable<LinkRowViewModel> selected)
+    {
+        var packages = selected.Select(r => r.Package).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return packages.Count == 0 ? [.. Rows] : [.. Rows.Where(r => packages.Contains(r.Package))];
+    }
+
+    public static void SetPassword(IEnumerable<LinkRowViewModel> rows, string? password)
+    {
+        foreach (var row in rows)
+        {
+            row.Password = string.IsNullOrEmpty(password) ? null : password;
+        }
+    }
 
     /// <summary>The folder to pass on: null means the settings' download folder (and its package subfolders).</summary>
     private string? TargetDirectory =>

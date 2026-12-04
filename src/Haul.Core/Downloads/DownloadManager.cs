@@ -23,6 +23,9 @@ public sealed record DownloadRequest(string Url)
 
     public string? ExpectedHash { get; init; }
 
+    /// <summary>The archive password to try first when extracting it.</summary>
+    public string? Password { get; init; }
+
     public bool Start { get; init; } = true;
 }
 
@@ -154,6 +157,7 @@ public sealed class DownloadManager : IAsyncDisposable
                     TotalBytes = request.Size,
                     SupportsRanges = request.SupportsRanges,
                     ExpectedHash = request.ExpectedHash,
+                    Password = string.IsNullOrEmpty(request.Password) ? null : request.Password,
                     Status = request.Start ? DownloadStatus.Queued : DownloadStatus.Paused,
                 };
                 _items.Add(item);
@@ -958,6 +962,33 @@ public sealed class DownloadManager : IAsyncDisposable
         Pump();
     }
 
+    /// <summary>
+    /// Sets (or with null, clears) the archive password of downloads. Archives among them that stopped for a
+    /// password are extracted again with it.
+    /// </summary>
+    public void SetPassword(IEnumerable<DownloadItem> items, string? password)
+    {
+        password = string.IsNullOrEmpty(password) ? null : password;
+        var retry = new List<DownloadItem>();
+        lock (_gate)
+        {
+            foreach (var item in items)
+            {
+                item.Password = password;
+                if (password is not null && item.Status == DownloadStatus.Completed && item.Extraction == ExtractState.NeedsPassword)
+                {
+                    retry.Add(item);
+                }
+            }
+        }
+
+        MarkChanged();
+        foreach (var item in retry)
+        {
+            Extract(item);
+        }
+    }
+
     /// <summary>Whether the item is an archive (or a part of one) that Haul can extract.</summary>
     public static bool IsArchive(DownloadItem item) => ArchiveNames.Parse(item.FileName) is not null;
 
@@ -1065,11 +1096,13 @@ public sealed class DownloadManager : IAsyncDisposable
                     throw new ArchiveDamagedException("The archive is no longer in the download folder.");
                 }
 
-                IEnumerable<string> passwords = Passwords.Passwords;
+                // The one just typed in, then the ones given with the links, then the saved ones.
+                IEnumerable<string> passwords = set.Select(i => i.Password).OfType<string>().Distinct().Concat(Passwords.Passwords);
                 if (!string.IsNullOrEmpty(password))
                 {
                     passwords = passwords.Prepend(password);
                 }
+                passwords = passwords.Distinct();
 
                 var progress = new SyncProgress(p =>
                 {

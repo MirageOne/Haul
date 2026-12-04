@@ -36,6 +36,11 @@ public sealed partial class LinkGrabberPage : Page
         else
         {
             LinkInput.Text = "";
+            if (ViewModel.FoundPassword is not null)
+            {
+                App.MainWindow!.ShowToast("Archive password found",
+                    "It's used to extract these downloads. Change it with ⋯ > Archive password.", InfoBarSeverity.Success);
+            }
         }
     }
 
@@ -76,6 +81,62 @@ public sealed partial class LinkGrabberPage : Page
     private void OnRemoveOffline(object sender, RoutedEventArgs e) => ViewModel.RemoveOffline();
 
     private void OnRemoveDuplicates(object sender, RoutedEventArgs e) => ViewModel.RemoveDuplicates();
+
+    /// <summary>Sets the archive password of the selected links' packages (or of every link).</summary>
+    private async void OnSetPassword(object sender, RoutedEventArgs e)
+    {
+        var selected = List.SelectedItems.OfType<LinkRowViewModel>().ToList();
+        var rows = ViewModel.PackageRows(selected);
+        if (rows.Count == 0)
+        {
+            return;
+        }
+
+        var packages = rows.Select(r => r.Package).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var box = new TextBox
+        {
+            Header = "Password",
+            PlaceholderText = "Leave empty for none",
+            Text = rows.Select(r => r.Password).FirstOrDefault(p => !string.IsNullOrEmpty(p)) ?? "",
+        };
+        var panel = new StackPanel { Spacing = 12, MinWidth = 360 };
+        panel.Children.Add(new TextBlock
+        {
+            Text = selected.Count == 0
+                ? $"For every link in the list ({Describe(packages)})."
+                : $"For every link in {Describe(packages)}.",
+            TextWrapping = TextWrapping.Wrap,
+        });
+        panel.Children.Add(box);
+        panel.Children.Add(new TextBlock
+        {
+            Text = "Haul extracts the archives with it, so it doesn't have to stop and ask. It's saved encrypted for your Windows account.",
+            TextWrapping = TextWrapping.Wrap,
+            Style = (Style)Application.Current.Resources["CaptionStyle"],
+        });
+
+        var dialog = new ContentDialog
+        {
+            Title = "Archive password",
+            Content = panel,
+            PrimaryButtonText = "Save",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary,
+        };
+        dialog.Opened += (_, _) => { box.Focus(FocusState.Programmatic); box.SelectAll(); };
+
+        if (await Services.DialogService.ShowAsync(dialog, this) == ContentDialogResult.Primary)
+        {
+            LinkGrabberViewModel.SetPassword(rows, box.Text.Trim());
+        }
+
+        static string Describe(List<string> packages) => packages.Count switch
+        {
+            1 => $"the package {packages[0]}",
+            <= 3 => "the packages " + string.Join(", ", packages),
+            _ => $"{packages.Count} packages",
+        };
+    }
 
     private void OnRemoveSelected(object sender, RoutedEventArgs e) =>
         ViewModel.Remove(List.SelectedItems.OfType<LinkRowViewModel>());

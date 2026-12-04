@@ -114,6 +114,18 @@ public sealed class DownloadItem
     /// <summary>Optional expected hash, "sha256:..." / "sha1:..." / "md5:...".</summary>
     public string? ExpectedHash { get; set; }
 
+    /// <summary>The archive password to try first when extracting it (e.g. the one given with the links).</summary>
+    [JsonIgnore]
+    public string? Password { get; set; }
+
+    /// <summary>How <see cref="Password"/> is saved: encrypted for the current Windows user.</summary>
+    [JsonPropertyName("Password")]
+    public string? ProtectedPassword
+    {
+        get => Archives.Secret.Protect(Password);
+        set => Password = Archives.Secret.Unprotect(value);
+    }
+
     public List<DownloadSegment> Segments { get; set; } = [];
 
     /// <summary>Where unpacking this archive (or the set of parts it belongs to) stands.</summary>

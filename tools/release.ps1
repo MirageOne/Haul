@@ -28,7 +28,7 @@ if (-not $token) { $token = [Environment]::GetEnvironmentVariable("GITHUB_TOKEN"
 if (-not $token) { throw "Set GITHUB_TOKEN to a GitHub token that can create releases first." }
 if (git -C $root status --porcelain) { throw "Commit or stash your changes first: the release is built from a clean tree." }
 if (git -C $root tag --list $tag) { throw "Tag $tag already exists." }
-if ($NotesFile) { $Notes = Get-Content $NotesFile -Raw }
+if ($NotesFile) { $Notes = [IO.File]::ReadAllText((Resolve-Path $NotesFile)) }  # a plain string: Get-Content's extras end up in the JSON
 
 # 1. Version numbers
 $props = Join-Path $root "Directory.Build.props"
@@ -48,7 +48,12 @@ foreach ($arch in @("x64") + $(if ($Arm64) { @("arm64") } else { @() })) {
 }
 
 # 3. Commit, tag, push
-function Invoke-Git { git -C $root @args; if ($LASTEXITCODE) { throw "git $($args -join ' ') failed." } }
+# git reports progress on stderr, which Windows PowerShell turns into errors when redirected, so judge by the exit code alone.
+function Invoke-Git {
+    $ErrorActionPreference = "Continue"
+    git -C $root @args 2>&1 | ForEach-Object { "$_" }
+    if ($LASTEXITCODE) { throw "git $($args -join ' ') failed." }
+}
 if (git -C $root status --porcelain) {
     Invoke-Git add $props $manifest
     Invoke-Git commit -m "Release $tag"
@@ -60,7 +65,7 @@ Invoke-Git push origin $tag
 # 4. The release, with its files
 $headers = @{ Authorization = "Bearer $token"; Accept = "application/vnd.github+json"; "X-GitHub-Api-Version" = "2022-11-28" }
 $body = @{ tag_name = $tag; name = "Haul $Version"; body = $Notes; draft = $false; prerelease = $false } | ConvertTo-Json
-$release = Invoke-RestMethod -Method Post -Uri "https://api.github.com/repos/$Repository/releases" -Headers $headers -Body $body -ContentType "application/json"
+$release = Invoke-RestMethod -Method Post -Uri "https://api.github.com/repos/$Repository/releases" -Headers $headers -Body ([Text.Encoding]::UTF8.GetBytes($body)) -ContentType "application/json; charset=utf-8"
 foreach ($file in $files) {
     $name = [Uri]::EscapeDataString((Split-Path $file -Leaf))
     $upload = $release.upload_url -replace '\{.*\}$', "?name=$name"

@@ -440,6 +440,28 @@
 
             <TextBlock Text="About" Style="{StaticResource SectionHeaderStyle}" />
 
+            <Border Style="{StaticResource CardStyle}">
+                <StackPanel Spacing="12">
+                    <Grid Style="{StaticResource RowGrid}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <FontIcon Glyph="&#xE895;" />
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock Text="Updates" />
+                            <TextBlock x:Name="UpdateStatus" Style="{StaticResource CaptionStyle}" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                            <Button x:Name="InstallUpdateButton" Content="Update now" Click="OnInstallUpdate" Visibility="Collapsed" />
+                            <Button x:Name="CheckUpdatesButton" Content="Check now" Click="OnCheckUpdates" />
+                        </StackPanel>
+                    </Grid>
+                    <CheckBox x:Name="AutoUpdateBox" Margin="36,0,0,0" Content="Check for updates automatically" Click="OnAutoUpdateClick" />
+                </StackPanel>
+            </Border>
+
             <Border Style="{StaticResource CardStyle}" Margin="0,0,0,32">
                 <Grid Style="{StaticResource RowGrid}">
                     <Grid.ColumnDefinitions>

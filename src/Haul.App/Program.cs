@@ -15,6 +15,9 @@ public static class Program
     {
         WinRT.ComWrappersSupport.InitializeComWrappers();
 
+        // Started by an update: let the old Haul close first, or this one would just hand over to it.
+        Services.UpdateService.WaitForPreviousAfterUpdate(args);
+
         var mainInstance = AppInstance.FindOrRegisterForKey("Haul.Main");
         if (!mainInstance.IsCurrent)
         {

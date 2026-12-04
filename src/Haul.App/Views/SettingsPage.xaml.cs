@@ -25,6 +25,9 @@ public sealed partial class SettingsPage : Page
         BuildScripts();
         ShowRemote();
         ShowBrowser();
+        ShowUpdates();
+        UpdateService.Changed += OnUpdatesChanged;
+        Unloaded += (_, _) => UpdateService.Changed -= OnUpdatesChanged;
         BrowserService.StatusChanged += OnBrowserStatusChanged;
         Unloaded += (_, _) => BrowserService.StatusChanged -= OnBrowserStatusChanged;
         AppServices.Settings.Changed += OnSettingsChanged;
@@ -208,6 +211,52 @@ public sealed partial class SettingsPage : Page
             s.Schedule.Add(rule);
         });
     }
+
+    private void OnUpdatesChanged(object? sender, EventArgs e) => DispatcherQueue.TryEnqueue(ShowUpdates);
+
+    private void ShowUpdates()
+    {
+        AutoUpdateBox.IsChecked = AppServices.Settings.Current.CheckForUpdates;
+        CheckUpdatesButton.IsEnabled = !UpdateService.IsChecking && UpdateService.Progress is null;
+        var result = UpdateService.Result;
+        var when = UpdateService.CheckedAt is { } at ? $" (checked {at:t})" : "";
+        InstallUpdateButton.Visibility = result?.Status == Core.Updates.UpdateCheckStatus.Available ? Visibility.Visible : Visibility.Collapsed;
+        InstallUpdateButton.Content = UpdateService.CanInstall ? "Update now" : "Open the release page";
+        InstallUpdateButton.IsEnabled = UpdateService.Progress is null;
+        UpdateStatus.Text = UpdateService.IsChecking ? "Checking…"
+            : UpdateService.Progress is { } p ? $"Downloading the update… {p:P0}"
+            : UpdateService.InstallError is { } error ? "Couldn't update: " + error
+            : result switch
+            {
+                null => $"Haul {UpdateService.CurrentVersion.ToString(3)}. Updates come from Haul's releases on GitHub.",
+                { Status: Core.Updates.UpdateCheckStatus.UpToDate } => $"Haul {UpdateService.CurrentVersion.ToString(3)} is up to date{when}.",
+                { Status: Core.Updates.UpdateCheckStatus.Available, Update: { } u } => $"Haul {u.Version.ToString(3)} is available (you have {UpdateService.CurrentVersion.ToString(3)})."
+                    + (UpdateService.CanInstall ? "" : " This is a development build, so it can't update itself."),
+                _ => $"Couldn't check{when}: {result.Message}",
+            };
+    }
+
+    private void OnCheckUpdates(object sender, RoutedEventArgs e) => _ = UpdateService.CheckAsync();
+
+    private async void OnInstallUpdate(object sender, RoutedEventArgs e)
+    {
+        if (UpdateService.Result?.Update is not { } update)
+        {
+            return;
+        }
+        if (!UpdateService.CanInstall)
+        {
+            Process.Start(new ProcessStartInfo(update.PageUrl) { UseShellExecute = true });
+            return;
+        }
+        if (await UpdateService.InstallAsync(update))
+        {
+            App.MainWindow?.ExitApp();
+        }
+    }
+
+    private void OnAutoUpdateClick(object sender, RoutedEventArgs e) =>
+        AppServices.Settings.Update(s => s.CheckForUpdates = AutoUpdateBox.IsChecked == true);
 
     private void OnBrowserStatusChanged(object? sender, EventArgs e) => DispatcherQueue.TryEnqueue(ShowBrowser);
 

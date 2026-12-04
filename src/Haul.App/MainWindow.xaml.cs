@@ -53,6 +53,8 @@ public sealed partial class MainWindow : Window
             Toast.IsOpen = false;
         };
 
+        UpdateService.Changed += (_, _) => DispatcherQueue.TryEnqueue(ShowUpdate);
+
         CreateTrayIcon();
         AppWindow.Closing += OnClosing;
         Closed += (_, _) =>
@@ -69,6 +71,68 @@ public sealed partial class MainWindow : Window
     private bool _exiting;
 
     /// <summary>Closes the window and ends the app, even when closing normally hides it to the tray.</summary>
+    private bool _updateDismissed;
+
+    /// <summary>The "new version" banner, kept in step with the update service.</summary>
+    private void ShowUpdate()
+    {
+        if (UpdateService.Available is not { } update || _updateDismissed)
+        {
+            UpdateBar.IsOpen = false;
+            return;
+        }
+
+        UpdateBar.Title = $"Haul {update.Version.ToString(3)} is available";
+        var progress = UpdateService.Progress;
+        UpdateBar.Message = UpdateService.InstallError is { } error ? "Couldn't update: " + error
+            : progress is { } p ? $"Downloading the update… {p:P0}"
+            : UpdateService.CanInstall ? "Haul restarts into the new version." + (AppServices.Settings.Current.ResumeOnStartup ? " Downloads carry on where they were." : "")
+            : "Get it from the release page.";
+        UpdateBar.Severity = UpdateService.InstallError is null ? InfoBarSeverity.Success : InfoBarSeverity.Warning;
+        UpdateNowButton.Content = UpdateService.CanInstall ? "Update now" : "Open the release page";
+        UpdateNowButton.IsEnabled = progress is null;
+        UpdateProgress.Visibility = progress is null ? Visibility.Collapsed : Visibility.Visible;
+        UpdateProgress.Value = progress ?? 0;
+        UpdateBar.IsOpen = true;
+    }
+
+    private async void OnUpdateNow(object sender, RoutedEventArgs e)
+    {
+        if (UpdateService.Available is not { } update)
+        {
+            return;
+        }
+        if (!UpdateService.CanInstall)
+        {
+            OpenInBrowser(update.PageUrl);
+            return;
+        }
+        if (await UpdateService.InstallAsync(update))
+        {
+            ExitApp(); // the new Haul is waiting for this one to close
+        }
+    }
+
+    private void OnWhatsNew(object sender, RoutedEventArgs e) => OpenInBrowser(UpdateService.Available?.PageUrl ?? UpdateService.ReleasesPage);
+
+    private void OnSkipUpdate(object sender, RoutedEventArgs e)
+    {
+        if (UpdateService.Available is { } update)
+        {
+            UpdateService.Skip(update);
+        }
+    }
+
+    private void OnUpdateBarClosed(InfoBar sender, InfoBarClosedEventArgs args) => _updateDismissed = true; // until the next start
+
+    private static void OpenInBrowser(string url)
+    {
+        if (Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps)
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
+        }
+    }
+
     public void ExitApp()
     {
         _exiting = true;

@@ -1,0 +1,64 @@
+# Publishes a new version of Haul as a GitHub release, which is where Haul's updater looks for it.
+#
+#   $env:GITHUB_TOKEN = "<a token that can write to the repository's contents>"
+#   .\tools\release.ps1 -Version 1.1.0 -Notes "What's new in this version"
+#   .\tools\release.ps1 -Version 1.1.0 -NotesFile notes.md -Arm64
+#
+# It sets the version (Directory.Build.props and the browser extension), runs the tests and builds
+# artifacts\Haul-<version>-<arch>.exe with a .sha256 file next to it, commits, tags v<version>, pushes, and
+# creates the release with those files attached. The updater only installs a file whose SHA-256 matches.
+param(
+    [Parameter(Mandatory)]
+    [ValidatePattern('^\d+\.\d+\.\d+$')]
+    [string]$Version,
+
+    [string]$Notes = "",
+    [string]$NotesFile = "",
+    [switch]$Arm64,
+    [string]$Repository = "MirageOne/Haul"
+)
+
+$ErrorActionPreference = "Stop"
+$root = Resolve-Path (Join-Path $PSScriptRoot "..")
+$tag = "v$Version"
+
+if (-not $env:GITHUB_TOKEN) { throw "Set `$env:GITHUB_TOKEN to a GitHub token that can create releases first." }
+if (git -C $root status --porcelain) { throw "Commit or stash your changes first: the release is built from a clean tree." }
+if (git -C $root tag --list $tag) { throw "Tag $tag already exists." }
+if ($NotesFile) { $Notes = Get-Content $NotesFile -Raw }
+
+# 1. Version numbers
+$props = Join-Path $root "Directory.Build.props"
+[IO.File]::WriteAllText($props, ((Get-Content $props -Raw) -replace "<Version>[^<]+</Version>", "<Version>$Version</Version>"))
+$manifest = Join-Path $root "browser-extension\manifest.json"
+[IO.File]::WriteAllText($manifest, ((Get-Content $manifest -Raw) -replace '"version":\s*"[^"]+"', "`"version`": `"$Version`""))  # no BOM: browsers reject it
+
+# 2. Build (with tests) and checksums
+$files = @()
+foreach ($arch in @("x64") + $(if ($Arm64) { @("arm64") } else { @() })) {
+    & (Join-Path $root "publish.ps1") -Arch $arch -SkipTests:($arch -ne "x64")
+    if ($LASTEXITCODE) { throw "Publishing $arch failed." }
+    $exe = Join-Path $root "artifacts\Haul-$Version-$arch.exe"
+    $hash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+    Set-Content "$exe.sha256" "$hash  $(Split-Path $exe -Leaf)" -NoNewline -Encoding ascii
+    $files += $exe, "$exe.sha256"
+}
+
+# 3. Commit, tag, push
+git -C $root add $props $manifest
+git -C $root commit -m "Release $tag"
+git -C $root tag -a $tag -m "Haul $Version"
+git -C $root push
+git -C $root push origin $tag
+
+# 4. The release, with its files
+$headers = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json"; "X-GitHub-Api-Version" = "2022-11-28" }
+$body = @{ tag_name = $tag; name = "Haul $Version"; body = $Notes; draft = $false; prerelease = $false } | ConvertTo-Json
+$release = Invoke-RestMethod -Method Post -Uri "https://api.github.com/repos/$Repository/releases" -Headers $headers -Body $body -ContentType "application/json"
+foreach ($file in $files) {
+    $name = [Uri]::EscapeDataString((Split-Path $file -Leaf))
+    $upload = $release.upload_url -replace '\{.*\}$', "?name=$name"
+    Invoke-RestMethod -Method Post -Uri $upload -Headers $headers -InFile $file -ContentType "application/octet-stream" | Out-Null
+    Write-Host "Uploaded $(Split-Path $file -Leaf)"
+}
+Write-Host "`nReleased: $($release.html_url)" -ForegroundColor Green

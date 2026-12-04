@@ -74,9 +74,32 @@
             </NavigationView.MenuItems>
 
             <Grid>
-                <Frame x:Name="ContentFrame" />
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <InfoBar
+                    x:Name="UpdateBar"
+                    Margin="24,12,24,0"
+                    IsOpen="False"
+                    Severity="Success"
+                    IsClosable="True"
+                    Closed="OnUpdateBarClosed">
+                    <InfoBar.ActionButton>
+                        <Button x:Name="UpdateNowButton" Content="Update now" Click="OnUpdateNow" />
+                    </InfoBar.ActionButton>
+                    <InfoBar.Content>
+                        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,12">
+                            <HyperlinkButton Content="What's new" Click="OnWhatsNew" />
+                            <HyperlinkButton Content="Skip this version" Click="OnSkipUpdate" />
+                            <ProgressBar x:Name="UpdateProgress" Width="160" Maximum="1" Visibility="Collapsed" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </InfoBar.Content>
+                </InfoBar>
+                <Frame x:Name="ContentFrame" Grid.Row="1" />
                 <InfoBar
                     x:Name="Toast"
+                    Grid.Row="1"
                     Margin="24"
                     MaxWidth="520"
                     HorizontalAlignment="Center"

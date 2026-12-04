@@ -37,6 +37,12 @@ public sealed class HaulSettings
 
     public bool ResumeOnStartup { get; set; } = true;
 
+    /// <summary>Look for a new Haul on GitHub shortly after starting, and daily.</summary>
+    public bool CheckForUpdates { get; set; } = true;
+
+    /// <summary>The release tag the user chose to skip; it isn't offered again.</summary>
+    public string? SkippedUpdate { get; set; }
+
     /// <summary>Take links from the Haul browser extension and Click'n'Load buttons (127.0.0.1:9666).</summary>
     public bool BrowserIntegration { get; set; } = true;
 

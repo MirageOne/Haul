@@ -93,6 +93,11 @@ JDownloader's workflow (link grabber → queue → post-processing) and reimagin
   `{count}`, also passed as `HAUL_FILE`-style environment variables. Arguments are split before the values go in, so a
   file name can't add arguments or commands. Set up in Settings with a "Try it" button; each run is logged in
   `%LOCALAPPDATA%\Haul\scripts.log`, and a script that can't start gets a notification.
+- **Updates itself.** Haul looks for a new release on GitHub shortly after it starts and then daily (can be turned off
+  in Settings, where "Check now" is too). A banner offers it with "What's new", "Skip this version" and "Update now":
+  Haul downloads the build for your PC, checks it against the SHA-256 GitHub publishes for it, puts it in place of
+  `Haul.exe` and restarts into it; downloads carry on where they were. (Only the published single-file `Haul.exe`
+  updates itself; a development build just says a new version is out.)
 - **Runs in the notification area.** Closing the window keeps downloads going; the tray icon shows live speed in its tooltip,
   reopens Haul on click, and its menu offers paste links, start / pause all, a speed limit and Exit.
 - **Windows 11 native.** Mica, Fluent controls, light and dark themes, toast notifications with Open / Show in
@@ -122,14 +127,23 @@ Make a portable single-file `Haul.exe` (in `artifacts\`):
 .\publish.ps1
 ```
 
+Release a new version, which installed copies of Haul then offer to update to (sets the version, runs the tests,
+builds, tags `v<version>`, pushes and creates the GitHub release with the exe and its `.sha256`):
+
+```powershell
+$env:GITHUB_TOKEN = "<token that can create releases>"
+.\tools\release.ps1 -Version 1.1.0 -Notes "What's new"
+```
+
 ## Layout
 
 | Path | What's there |
 | --- | --- |
-| `src/Haul.Core` | UI-free engine: `SegmentedDownloader`, `DownloadManager` (queue, retries, persistence, extraction), `FastConnect`, `LinkExtractor`, `LinkProbe`, `Archives/` (`ArchiveExtractor`, `ArchiveNames`, `PasswordStore`), `Checksums/` (`ChecksumFile`, `FileHash`), `Plugins/` (`ILinkPlugin`, `IPagePlugin`, built-ins), `Accounts/`, `Remote/` (`MiniHttpServer`, `RemoteControl`, the phone page), `Scripts/` (`ScriptRunner`), settings |
+| `src/Haul.Core` | UI-free engine: `SegmentedDownloader`, `DownloadManager` (queue, retries, persistence, extraction), `FastConnect`, `LinkExtractor`, `LinkProbe`, `Archives/` (`ArchiveExtractor`, `ArchiveNames`, `PasswordStore`), `Checksums/` (`ChecksumFile`, `FileHash`), `Plugins/` (`ILinkPlugin`, `IPagePlugin`, built-ins), `Accounts/`, `Remote/` (`MiniHttpServer`, `RemoteControl`, the phone page), `Scripts/` (`ScriptRunner`), `Updates/` (`Updater`), settings |
 | `src/Haul.App` | WinUI 3 app: Downloads, Link grabber and Settings pages, view models, clipboard and notification services |
 | `tests/Haul.Core.Tests` | Engine tests against an in-memory HTTP server that can drop connections, refuse ranges and limit connections |
 | `browser-extension` | The Edge / Chrome / Firefox extension (Manifest V3), embedded into Haul at build time |
+| `tools/release.ps1` | Publishes a version as a GitHub release (what the updater installs) |
 | `tools/make-icon.ps1` | Regenerates the app and extension icons |
 
 ## Not yet included

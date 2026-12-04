@@ -42,12 +42,19 @@ public partial class App : Application
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
         AppServices.Initialize();
+        var arguments = Environment.GetCommandLineArgs().Skip(1).ToList();
+        UpdateService.Initialize(arguments);
 
         MainWindow = new MainWindow();
         MainWindow.Activate();
 
         // Links or link lists passed on the command line, e.g. Haul.exe https://example.com/file.zip or Haul.exe links.txt
-        MainWindow.AddArguments([.. Environment.GetCommandLineArgs().Skip(1)]);
+        MainWindow.AddArguments(UpdateService.WithoutMarker(arguments));
+        if (UpdateService.JustUpdated)
+        {
+            MainWindow.ShowToast($"Haul was updated to {UpdateService.CurrentVersion.ToString(3)}",
+                AppServices.Settings.Current.ResumeOnStartup ? "Downloads carry on where they were." : "");
+        }
 
         Services.FolderWatchService.FileFound += (name, jobs, error) =>
             MainWindow.DispatcherQueue.TryEnqueue(() => MainWindow.AddWatchedFile(name, jobs, error));

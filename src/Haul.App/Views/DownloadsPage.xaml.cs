@@ -581,30 +581,7 @@ public sealed partial class DownloadsPage : Page
         List.SelectAll();
     }
 
-    private void OnDragOver(object sender, DragEventArgs e)
-    {
-        if (e.DataView.Contains(StandardDataFormats.Text) || e.DataView.Contains(StandardDataFormats.WebLink))
-        {
-            e.AcceptedOperation = DataPackageOperation.Link | DataPackageOperation.Copy;
-            e.DragUIOverride.Caption = "Add links";
-        }
-    }
+    private void OnDragOver(object sender, DragEventArgs e) => MainWindow.CanDrop(e);
 
-    private async void OnDrop(object sender, DragEventArgs e)
-    {
-        string? text = null;
-        if (e.DataView.Contains(StandardDataFormats.WebLink))
-        {
-            text = (await e.DataView.GetWebLinkAsync()).AbsoluteUri;
-        }
-        else if (e.DataView.Contains(StandardDataFormats.Text))
-        {
-            text = await e.DataView.GetTextAsync();
-        }
-
-        if (text is not null)
-        {
-            App.MainWindow!.AddLinks(text, navigate: true);
-        }
-    }
+    private async void OnDrop(object sender, DragEventArgs e) => await App.MainWindow!.AddDroppedAsync(e.DataView);
 }

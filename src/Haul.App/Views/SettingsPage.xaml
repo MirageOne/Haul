@@ -227,6 +227,32 @@
             </Border>
 
             <Border Style="{StaticResource CardStyle}">
+                <Grid Style="{StaticResource RowGrid}" RowSpacing="12">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <FontIcon Glyph="&#xE8F4;" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="Watch a folder for link lists" />
+                        <TextBlock x:Name="WatchText" Style="{StaticResource CaptionStyle}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <Button x:Name="WatchOffButton" Content="Turn off" Click="OnWatchOff" />
+                        <Button Content="Choose…" Click="OnChooseWatchFolder" />
+                    </StackPanel>
+                    <CheckBox x:Name="WatchAutoStartBox" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2"
+                              Content="Start their downloads right away, without waiting in the link grabber"
+                              Checked="OnToggled" Unchecked="OnToggled" />
+                </Grid>
+            </Border>
+
+            <Border Style="{StaticResource CardStyle}">
                 <Grid Style="{StaticResource RowGrid}">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />

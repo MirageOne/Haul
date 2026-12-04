@@ -153,24 +153,7 @@ public sealed partial class LinkGrabberPage : Page
         }
     }
 
-    private void OnDragOver(object sender, DragEventArgs e)
-    {
-        if (e.DataView.Contains(StandardDataFormats.Text) || e.DataView.Contains(StandardDataFormats.WebLink))
-        {
-            e.AcceptedOperation = DataPackageOperation.Link | DataPackageOperation.Copy;
-            e.DragUIOverride.Caption = "Add links";
-        }
-    }
+    private void OnDragOver(object sender, DragEventArgs e) => MainWindow.CanDrop(e);
 
-    private async void OnDrop(object sender, DragEventArgs e)
-    {
-        if (e.DataView.Contains(StandardDataFormats.WebLink))
-        {
-            ViewModel.AddText((await e.DataView.GetWebLinkAsync()).AbsoluteUri);
-        }
-        else if (e.DataView.Contains(StandardDataFormats.Text))
-        {
-            ViewModel.AddText(await e.DataView.GetTextAsync());
-        }
-    }
+    private async void OnDrop(object sender, DragEventArgs e) => await App.MainWindow!.AddDroppedAsync(e.DataView);
 }

@@ -285,6 +285,7 @@ public sealed partial class SettingsPage : Page
         SpeedBox.Value = s.SpeedLimitKBps;
         RetriesBox.Value = s.AutoRetries;
         ClipboardToggle.IsOn = s.MonitorClipboard;
+        ShowWatchFolder(s);
         ResumeToggle.IsOn = s.ResumeOnStartup;
         TrayToggle.IsOn = s.CloseToTray;
         NotifyToggle.IsOn = s.NotifyOnComplete;
@@ -310,6 +311,7 @@ public sealed partial class SettingsPage : Page
             s.VerifyChecksums = VerifyToggle.IsOn;
             s.DeleteArchiveAfterExtract = DeleteArchiveToggle.IsOn;
             s.MonitorClipboard = ClipboardToggle.IsOn;
+            s.WatchFolderAutoStart = WatchAutoStartBox.IsChecked == true;
             s.ResumeOnStartup = ResumeToggle.IsOn;
             s.CloseToTray = TrayToggle.IsOn;
             s.NotifyOnComplete = NotifyToggle.IsOn;
@@ -345,6 +347,34 @@ public sealed partial class SettingsPage : Page
         }
 
         AppServices.Settings.Update(s => s.Theme = Enum.Parse<AppTheme>(tag));
+    }
+
+    private void ShowWatchFolder(Haul.Core.Settings.HaulSettings s)
+    {
+        var on = !string.IsNullOrWhiteSpace(s.WatchFolder);
+        WatchText.Text = on
+            ? $"{s.WatchFolder}\n.txt, .crawljob, .url and .html files saved here are added, then moved to its {FolderWatchService.AddedFolder} folder."
+            : "Off. Choose a folder: link lists saved there (.txt, .crawljob, .url, .html) are added by themselves.";
+        WatchOffButton.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        WatchAutoStartBox.IsChecked = s.WatchFolderAutoStart;
+        WatchAutoStartBox.IsEnabled = on;
+    }
+
+    private async void OnChooseWatchFolder(object sender, RoutedEventArgs e)
+    {
+        var picker = new FolderPicker(App.MainWindow!.AppWindow.Id) { SuggestedStartLocation = PickerLocationId.Downloads };
+        var folder = await picker.PickSingleFolderAsync();
+        if (folder is not null)
+        {
+            AppServices.Settings.Update(s => s.WatchFolder = folder.Path);
+            ShowWatchFolder(AppServices.Settings.Current);
+        }
+    }
+
+    private void OnWatchOff(object sender, RoutedEventArgs e)
+    {
+        AppServices.Settings.Update(s => s.WatchFolder = "");
+        ShowWatchFolder(AppServices.Settings.Current);
     }
 
     private async void OnChangeFolder(object sender, RoutedEventArgs e)

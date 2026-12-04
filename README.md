@@ -14,6 +14,11 @@ JDownloader's workflow (link grabber → queue → post-processing) and reimagin
 - **Link grabber.** Paste any text (a list, HTML, a chat message), press Ctrl+V anywhere, drop links onto the window,
   or just copy links while clipboard monitoring is on. Each link is checked first: its real file name, size, and
   whether it can resume. Related files (`Movie.part1.rar`, `Movie.part2.rar`) are grouped into packages.
+- **Link lists and a watched folder.** Open a `.txt`, `.url`, `.html` or `.crawljob` file with Haul (or drop it on the
+  window) and its links go to the link grabber. Choose a folder in Settings and Haul picks up every list saved there,
+  then moves it to the folder's `Added` subfolder. A `.crawljob` can set the package, archive password, save folder and
+  whether to start right away (`text=…`, `packageName=…`, `extractPasswords=[…]`, `downloadFolder=…`, `autoStart=TRUE`,
+  several jobs separated by blank lines, or the same as JSON); Settings can also start every watched list right away.
 - **Duplicate detection.** The link grabber flags links Haul already has, and unticks them: the same link (also over
   http/https or after a redirect) already in your list or downloaded, the same file name and size from another site,
   or a file of that name and size already in the folder it would be saved to. Tick one to download it anyway, or

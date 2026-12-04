@@ -77,6 +77,26 @@ public sealed partial class LinkRowViewModel : ObservableObject
     [ObservableProperty]
     public partial bool IsOffline { get; set; }
 
+    /// <summary>The package a link list put it in; kept when the file name turns out different.</summary>
+    public string? FixedPackage { get; private set; }
+
+    /// <summary>The folder a link list asked for; the grabber's destination when null.</summary>
+    public string? SaveDirectory { get; set; }
+
+    /// <summary>Starts downloading as soon as it's checked, without waiting in the grabber.</summary>
+    public bool AutoStart { get; set; }
+
+    /// <summary>Takes on what a link list said about its links.</summary>
+    public void Apply(LinkJob job, string? password)
+    {
+        if (job.Package is { } package)
+        {
+            FixedPackage = Package = package;
+        }
+        SaveDirectory = job.Directory;
+        Password = password;
+    }
+
     /// <summary>The archive password to extract it with.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasPassword))]
@@ -115,7 +135,7 @@ public sealed partial class LinkRowViewModel : ObservableObject
     {
         FileName = FileName,
         Package = Package,
-        Directory = directory,
+        Directory = SaveDirectory ?? directory,
         Size = KnownSize,
         SupportsRanges = Probe?.SupportsRanges ?? false,
         ResolvedUrl = Probe?.FinalUri?.AbsoluteUri,
@@ -129,7 +149,7 @@ public sealed partial class LinkRowViewModel : ObservableObject
         Probe = probe;
         // A plugin's name is better than whatever the CDN's link looks like.
         FileName = FileNames.Sanitize(Hint?.FileName ?? probe.FileName);
-        Package = Hint?.Package ?? LinkExtractor.SuggestPackage(FileName);
+        Package = FixedPackage ?? Hint?.Package ?? LinkExtractor.SuggestPackage(FileName);
         Glyph = DownloadItemViewModel.GlyphFor(FileName);
         SizeText = KnownSize >= 0 ? FileNames.FormatBytes(KnownSize) : "Unknown size";
         State = LinkState.Online;
@@ -186,12 +206,18 @@ public sealed partial class LinkGrabberViewModel : ObservableObject
     /// Adds the links found in <paramref name="text"/>. Returns how many were new. A password given in the
     /// text ("Password: abc") goes with them.
     /// </summary>
-    public int AddText(string text)
+    public int AddText(string text) => AddJob(new LinkJob(text));
+
+    /// <summary>
+    /// Adds the links of a job (from text, or a link list file), with its package, folder and password.
+    /// With <paramref name="autoStart"/> they start once checked instead of waiting in the grabber.
+    /// </summary>
+    public int AddJob(LinkJob job, bool autoStart = false)
     {
         var existing = Rows.Select(r => r.Url).ToHashSet();
         var added = 0;
-        FoundPassword = LinkExtractor.ExtractPasswords(text).FirstOrDefault();
-        foreach (var uri in LinkExtractor.Extract(text))
+        FoundPassword = job.Password ?? LinkExtractor.ExtractPasswords(job.Text).FirstOrDefault();
+        foreach (var uri in LinkExtractor.Extract(job.Text))
         {
             if (!existing.Add(uri.AbsoluteUri))
             {
@@ -199,7 +225,8 @@ public sealed partial class LinkGrabberViewModel : ObservableObject
             }
 
             var row = NewRow(uri);
-            row.Password = FoundPassword;
+            row.Apply(job, FoundPassword);
+            row.AutoStart = job.AutoStart ?? autoStart;
             Rows.Add(row);
             CheckDuplicate(row);
             added++;
@@ -273,7 +300,8 @@ public sealed partial class LinkGrabberViewModel : ObservableObject
                 }
 
                 var child = NewRow(link.Url, link, resolution.PluginName);
-                child.Password = row.Password;
+                child.Apply(new LinkJob("", row.FixedPackage, null, row.SaveDirectory), row.Password);
+                child.AutoStart = row.AutoStart;
                 Rows.Insert(Math.Min(index++, Rows.Count), child);
                 CheckDuplicate(child);
                 _ = ProbeAsync(child);
@@ -292,6 +320,10 @@ public sealed partial class LinkGrabberViewModel : ObservableObject
             {
                 row.SetOnline(probe);
                 CheckDuplicate(row);
+                if (row.AutoStart && row.IsChecked && Rows.Contains(row))
+                {
+                    StartRows([row], startNow: true);
+                }
             });
         }
         catch (Exception ex)
@@ -312,7 +344,11 @@ public sealed partial class LinkGrabberViewModel : ObservableObject
 
     public int StartChecked(bool startNow)
     {
-        var chosen = Rows.Where(r => r.IsChecked && r.State != LinkState.Offline).ToList();
+        return StartRows(Rows.Where(r => r.IsChecked && r.State != LinkState.Offline).ToList(), startNow);
+    }
+
+    private int StartRows(List<LinkRowViewModel> chosen, bool startNow)
+    {
         if (chosen.Count == 0)
         {
             return 0;

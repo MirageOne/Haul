@@ -29,6 +29,12 @@ public sealed class HaulSettings
 
     public bool MonitorClipboard { get; set; } = true;
 
+    /// <summary>A folder to watch for link lists (.txt, .crawljob, .url, .html); empty means off.</summary>
+    public string WatchFolder { get; set; } = "";
+
+    /// <summary>Links from the watched folder start once checked instead of waiting in the link grabber.</summary>
+    public bool WatchFolderAutoStart { get; set; }
+
     public bool ResumeOnStartup { get; set; } = true;
 
     /// <summary>Closing the window keeps Haul running in the notification area.</summary>

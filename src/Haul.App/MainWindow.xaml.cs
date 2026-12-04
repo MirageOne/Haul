@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using Haul.Core.Links;
 using Haul.Core.Settings;
 using Haul.Services;
 using Haul.ViewModels;
@@ -235,6 +236,127 @@ public sealed partial class MainWindow : Window
             SelectPage("grabber");
         }
         return added;
+    }
+
+    /// <summary>
+    /// Adds what Haul was started with: link list files (Haul.exe links.txt, or Open with in Explorer) are read,
+    /// everything else is taken as text holding links.
+    /// </summary>
+    public void AddArguments(IReadOnlyList<string> args)
+    {
+        var text = new List<string>();
+        var files = new List<string>();
+        foreach (var arg in args)
+        {
+            (LinkFiles.IsLinkFile(arg) && Path.IsPathFullyQualified(arg) && File.Exists(arg) ? files : text).Add(arg);
+        }
+
+        foreach (var path in files)
+        {
+            AddLinkFile(path);
+        }
+        if (text.Count > 0)
+        {
+            AddLinks(string.Join(Environment.NewLine, text), navigate: true);
+        }
+        else if (files.Count > 0)
+        {
+            SelectPage("grabber");
+        }
+    }
+
+    /// <summary>Reads a link list file into the link grabber. Returns how many links were new.</summary>
+    public int AddLinkFile(string path)
+    {
+        var name = Path.GetFileName(path);
+        try
+        {
+            var added = LinkFiles.Read(path).Sum(job => Grabber.AddJob(job));
+            ShowToast(added == 0 ? $"No new links in {name}" : $"Added {added} link{(added == 1 ? "" : "s")} from {name}", "");
+            return added;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            ShowToast($"Couldn't read {name}", ex.Message, InfoBarSeverity.Error);
+            return 0;
+        }
+    }
+
+    /// <summary>A link list turned up in the watched folder.</summary>
+    public void AddWatchedFile(string name, IReadOnlyList<LinkJob> jobs, string? error)
+    {
+        string title, message;
+        if (error is not null)
+        {
+            (title, message) = ($"Couldn't read {name}", error);
+        }
+        else
+        {
+            var autoStart = AppServices.Settings.Current.WatchFolderAutoStart;
+            var added = jobs.Sum(job => Grabber.AddJob(job, autoStart));
+            if (added == 0)
+            {
+                return; // nothing new: not worth a word
+            }
+
+            title = $"{added} link{(added == 1 ? "" : "s")} from {name}";
+            message = jobs.All(j => j.AutoStart ?? autoStart)
+                ? "They start downloading once they're checked."
+                : "They're in the link grabber, ready to start.";
+        }
+
+        if (AppWindow.IsVisible)
+        {
+            ShowToast(title, message, error is null ? InfoBarSeverity.Informational : InfoBarSeverity.Error);
+        }
+        else
+        {
+            NotificationService.ShowInfo(title, message);
+        }
+    }
+
+    /// <summary>Adds what was dropped on the window: link list files, a link, or text with links.</summary>
+    public async Task AddDroppedAsync(DataPackageView data)
+    {
+        if (data.Contains(StandardDataFormats.StorageItems))
+        {
+            var paths = (await data.GetStorageItemsAsync()).Select(i => i.Path).Where(p => !string.IsNullOrEmpty(p)).ToList();
+            var lists = paths.Where(LinkFiles.IsLinkFile).ToList();
+            foreach (var path in lists)
+            {
+                AddLinkFile(path);
+            }
+            if (lists.Count > 0)
+            {
+                SelectPage("grabber");
+            }
+            else
+            {
+                ShowToast("Not a list of links", "Drop .txt, .crawljob, .url or .html files, or links.", InfoBarSeverity.Warning);
+            }
+        }
+        else if (data.Contains(StandardDataFormats.WebLink))
+        {
+            AddLinks((await data.GetWebLinkAsync()).AbsoluteUri, navigate: true);
+        }
+        else if (data.Contains(StandardDataFormats.Text))
+        {
+            AddLinks(await data.GetTextAsync(), navigate: true);
+        }
+    }
+
+    /// <summary>Whether a drag holds something <see cref="AddDroppedAsync"/> takes.</summary>
+    public static bool CanDrop(DragEventArgs e)
+    {
+        var data = e.DataView;
+        if (!data.Contains(StandardDataFormats.StorageItems) && !data.Contains(StandardDataFormats.Text) && !data.Contains(StandardDataFormats.WebLink))
+        {
+            return false;
+        }
+
+        e.AcceptedOperation = DataPackageOperation.Link | DataPackageOperation.Copy;
+        e.DragUIOverride.Caption = data.Contains(StandardDataFormats.StorageItems) ? "Add links from file" : "Add links";
+        return true;
     }
 
     public void ShowGrabber() => SelectPage("grabber");

@@ -1,4 +1,4 @@
-﻿using Haul.Services;
+using Haul.Services;
 using Microsoft.UI.Xaml;
 
 namespace Haul;
@@ -46,11 +46,11 @@ public partial class App : Application
         MainWindow = new MainWindow();
         MainWindow.Activate();
 
-        // Links passed on the command line, e.g. Haul.exe https://example.com/file.zip
-        var text = string.Join(Environment.NewLine, Environment.GetCommandLineArgs().Skip(1));
-        if (!string.IsNullOrWhiteSpace(text))
-        {
-            MainWindow.AddLinks(text, navigate: true);
-        }
+        // Links or link lists passed on the command line, e.g. Haul.exe https://example.com/file.zip or Haul.exe links.txt
+        MainWindow.AddArguments([.. Environment.GetCommandLineArgs().Skip(1)]);
+
+        Services.FolderWatchService.FileFound += (name, jobs, error) =>
+            MainWindow.DispatcherQueue.TryEnqueue(() => MainWindow.AddWatchedFile(name, jobs, error));
+        Services.FolderWatchService.Initialize();
     }
 }

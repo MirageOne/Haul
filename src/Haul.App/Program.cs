@@ -1,4 +1,4 @@
-﻿using Microsoft.UI.Dispatching;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.Windows.AppLifecycle;
 
@@ -45,7 +45,7 @@ public static class Program
             window.BringToFront();
             if (!string.IsNullOrWhiteSpace(commandLine))
             {
-                window.AddLinks(commandLine, navigate: true);
+                window.AddArguments(Haul.Core.Util.CommandLine.Split(commandLine));
             }
         });
     }

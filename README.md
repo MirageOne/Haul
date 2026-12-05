@@ -48,6 +48,13 @@ JDownloader's workflow (link grabber → queue → post-processing) and reimagin
   is updated.
 - **MediaFire.** File and folder links (a folder keeps its subfolders), checked against MediaFire's checksums. If
   MediaFire asks to check you're not a robot, Haul says so rather than getting around it.
+- **GitLab, Codeberg/Gitea/Forgejo and Bitbucket.** Like GitHub: a release page becomes its files (the latest
+  release, or the tag's), a file view becomes the raw file, and a repository becomes a ZIP of its code (on GitLab a
+  folder link too). Covers gitlab.com and public GitLab sites (GNOME, freedesktop.org, KDE, Debian, Arch, VideoLAN…),
+  Codeberg, gitea.com and other known Forgejo sites, and a Bitbucket repository's Downloads page.
+- **SourceForge.** A project's page becomes its latest download (the Windows one when the project has one), a folder
+  becomes its files with their subfolders (the newest 100, which is all SourceForge's file list gives), and a file
+  link its download; each is checked against SourceForge's SHA-256 or MD5, and comes from a nearby mirror.
 - **Metalink.** A link to a `.meta4` or `.metalink` file (or the file itself, opened or dropped) becomes the files it
   lists, each with all its mirrors, best first, and checked against its checksum once downloaded.
 - **Accounts.** Add a token or user name and password for a site (e.g. a GitHub token for private repos and higher
@@ -163,7 +170,7 @@ $env:GITHUB_TOKEN = "<token that can create releases>"
 
 | Path | What's there |
 | --- | --- |
-| `src/Haul.Core` | UI-free engine: `SegmentedDownloader`, `DownloadManager` (queue, retries, persistence, extraction), `FastConnect`, `LinkExtractor`, `LinkProbe`, `Links/` (`LinkFiles`, `Metalink`), `Archives/` (`ArchiveExtractor`, `ArchiveNames`, `PasswordStore`), `Checksums/` (`ChecksumFile`, `FileHash`), `Plugins/` (`ILinkPlugin`, `IPagePlugin`, built-ins incl. `MetalinkPlugin`, `Mega/`, `OneDrive/`, `MediaFire/`), `Downloads/DownloadSource` (sites whose addresses expire or whose files need decoding), `Accounts/`, `Remote/` (`MiniHttpServer`, `RemoteControl`, the phone page), `Scripts/` (`ScriptRunner`), `Updates/` (`Updater`), settings |
+| `src/Haul.Core` | UI-free engine: `SegmentedDownloader`, `DownloadManager` (queue, retries, persistence, extraction), `FastConnect`, `LinkExtractor`, `LinkProbe`, `Links/` (`LinkFiles`, `Metalink`), `Archives/` (`ArchiveExtractor`, `ArchiveNames`, `PasswordStore`), `Checksums/` (`ChecksumFile`, `FileHash`), `Plugins/` (`ILinkPlugin`, `IPagePlugin`, built-ins incl. `MetalinkPlugin`, `Mega/`, `OneDrive/`, `MediaFire/`, `CodeHosts/` for GitLab, Gitea, Bitbucket and SourceForge), `Downloads/DownloadSource` (sites whose addresses expire or whose files need decoding), `Accounts/`, `Remote/` (`MiniHttpServer`, `RemoteControl`, the phone page), `Scripts/` (`ScriptRunner`), `Updates/` (`Updater`), settings |
 | `src/Haul.App` | WinUI 3 app: Downloads, Link grabber and Settings pages, view models, clipboard and notification services |
 | `tests/Haul.Core.Tests` | Engine tests against an in-memory HTTP server that can drop connections, refuse ranges and limit connections |
 | `browser-extension` | The Edge / Chrome / Firefox extension (Manifest V3), embedded into Haul at build time |

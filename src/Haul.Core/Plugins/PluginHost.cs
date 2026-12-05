@@ -119,6 +119,10 @@ public static class BuiltInPlugins
         new Mega.MegaPlugin(),
         new OneDrive.OneDrivePlugin(),
         new MediaFire.MediaFirePlugin(),
+        new CodeHosts.GitLabPlugin(),
+        new CodeHosts.GiteaPlugin(),
+        new CodeHosts.BitbucketPlugin(),
+        new CodeHosts.SourceForgePlugin(),
         new MetalinkPlugin(),
     ];
 

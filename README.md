@@ -21,7 +21,7 @@ JDownloader's workflow (link grabber → queue → post-processing) and reimagin
   extension can use the connection afterwards (a web page can't ask). Click'n'Load buttons on download sites work too
   (`/flash/add` and encrypted `/flash/addcrypted2`); their links always wait in the link grabber for you to look at.
   Haul listens for both on `127.0.0.1:9666`, reachable only from this PC.
-- **Link lists and a watched folder.** Open a `.txt`, `.url`, `.html` or `.crawljob` file with Haul (or drop it on the
+- **Link lists and a watched folder.** Open a `.txt`, `.url`, `.html`, `.crawljob` or `.meta4` file with Haul (or drop it on the
   window) and its links go to the link grabber. Choose a folder in Settings and Haul picks up every list saved there,
   then moves it to the folder's `Added` subfolder. A `.crawljob` can set the package, archive password, save folder and
   whether to start right away (`text=…`, `packageName=…`, `extractPasswords=[…]`, `downloadFolder=…`, `autoStart=TRUE`,
@@ -48,6 +48,8 @@ JDownloader's workflow (link grabber → queue → post-processing) and reimagin
   is updated.
 - **MediaFire.** File and folder links (a folder keeps its subfolders), checked against MediaFire's checksums. If
   MediaFire asks to check you're not a robot, Haul says so rather than getting around it.
+- **Metalink.** A link to a `.meta4` or `.metalink` file (or the file itself, opened or dropped) becomes the files it
+  lists, each with all its mirrors, best first, and checked against its checksum once downloaded.
 - **Accounts.** Add a token or user name and password for a site (e.g. a GitHub token for private repos and higher
   limits). Secrets are encrypted with Windows DPAPI, sent only over HTTPS, and never follow a redirect to another site.
 - **Reliable connecting.** When a site has several addresses and some are unreachable from your network, Haul tries the
@@ -161,7 +163,7 @@ $env:GITHUB_TOKEN = "<token that can create releases>"
 
 | Path | What's there |
 | --- | --- |
-| `src/Haul.Core` | UI-free engine: `SegmentedDownloader`, `DownloadManager` (queue, retries, persistence, extraction), `FastConnect`, `LinkExtractor`, `LinkProbe`, `Archives/` (`ArchiveExtractor`, `ArchiveNames`, `PasswordStore`), `Checksums/` (`ChecksumFile`, `FileHash`), `Plugins/` (`ILinkPlugin`, `IPagePlugin`, built-ins, `Mega/`, `OneDrive/`, `MediaFire/`), `Downloads/DownloadSource` (sites whose addresses expire or whose files need decoding), `Accounts/`, `Remote/` (`MiniHttpServer`, `RemoteControl`, the phone page), `Scripts/` (`ScriptRunner`), `Updates/` (`Updater`), settings |
+| `src/Haul.Core` | UI-free engine: `SegmentedDownloader`, `DownloadManager` (queue, retries, persistence, extraction), `FastConnect`, `LinkExtractor`, `LinkProbe`, `Links/` (`LinkFiles`, `Metalink`), `Archives/` (`ArchiveExtractor`, `ArchiveNames`, `PasswordStore`), `Checksums/` (`ChecksumFile`, `FileHash`), `Plugins/` (`ILinkPlugin`, `IPagePlugin`, built-ins incl. `MetalinkPlugin`, `Mega/`, `OneDrive/`, `MediaFire/`), `Downloads/DownloadSource` (sites whose addresses expire or whose files need decoding), `Accounts/`, `Remote/` (`MiniHttpServer`, `RemoteControl`, the phone page), `Scripts/` (`ScriptRunner`), `Updates/` (`Updater`), settings |
 | `src/Haul.App` | WinUI 3 app: Downloads, Link grabber and Settings pages, view models, clipboard and notification services |
 | `tests/Haul.Core.Tests` | Engine tests against an in-memory HTTP server that can drop connections, refuse ranges and limit connections |
 | `browser-extension` | The Edge / Chrome / Firefox extension (Manifest V3), embedded into Haul at build time |

@@ -822,8 +822,8 @@ public sealed partial class SettingsPage : Page
     {
         var on = !string.IsNullOrWhiteSpace(s.WatchFolder);
         WatchText.Text = on
-            ? $"{s.WatchFolder}\n.txt, .crawljob, .url and .html files saved here are added, then moved to its {FolderWatchService.AddedFolder} folder."
-            : "Off. Choose a folder: link lists saved there (.txt, .crawljob, .url, .html) are added by themselves.";
+            ? $"{s.WatchFolder}\n.txt, .crawljob, .url, .html and .meta4 files saved here are added, then moved to its {FolderWatchService.AddedFolder} folder."
+            : "Off. Choose a folder: link lists saved there (.txt, .crawljob, .url, .html, .meta4) are added by themselves.";
         WatchOffButton.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
         WatchAutoStartBox.IsChecked = s.WatchFolderAutoStart;
         WatchAutoStartBox.IsEnabled = on;

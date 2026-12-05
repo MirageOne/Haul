@@ -234,6 +234,23 @@ public sealed partial class LinkGrabberViewModel : ObservableObject
             _ = ResolveAsync(row);
         }
 
+        // Links already worked out (a Metalink file): each mirror is a row, grouped by name and size.
+        foreach (var link in job.Links ?? [])
+        {
+            if (!existing.Add(link.Url.AbsoluteUri))
+            {
+                continue;
+            }
+
+            var row = NewRow(link.Url, link, "Metalink");
+            row.Apply(job, FoundPassword);
+            row.AutoStart = job.AutoStart ?? autoStart;
+            Rows.Add(row);
+            CheckDuplicate(row);
+            added++;
+            _ = ProbeAsync(row);
+        }
+
         return added;
     }
 

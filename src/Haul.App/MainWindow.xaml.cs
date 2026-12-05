@@ -471,7 +471,7 @@ public sealed partial class MainWindow : Window
             }
             else
             {
-                ShowToast("Not a list of links", "Drop .txt, .crawljob, .url or .html files, or links.", InfoBarSeverity.Warning);
+                ShowToast("Not a list of links", "Drop .txt, .crawljob, .url, .html or .meta4 files, or links.", InfoBarSeverity.Warning);
             }
         }
         else if (data.Contains(StandardDataFormats.WebLink))

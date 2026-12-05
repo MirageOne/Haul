@@ -4,7 +4,7 @@ using Haul.Core.Util;
 namespace Haul.Services;
 
 /// <summary>
-/// Watches the folder set in Settings for link lists (.txt, .crawljob, .url, .html). Each file that appears is
+/// Watches the folder set in Settings for link lists (.txt, .crawljob, .url, .html, .meta4). Each file that appears is
 /// read, moved into the folder's "Added" subfolder so it's never added twice, and its links go to the link grabber.
 /// </summary>
 public static class FolderWatchService

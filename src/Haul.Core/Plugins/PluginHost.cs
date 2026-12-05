@@ -119,6 +119,7 @@ public static class BuiltInPlugins
         new Mega.MegaPlugin(),
         new OneDrive.OneDrivePlugin(),
         new MediaFire.MediaFirePlugin(),
+        new MetalinkPlugin(),
     ];
 
     public static IReadOnlyList<IPagePlugin> Page() =>

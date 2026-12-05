@@ -11,20 +11,24 @@ namespace Haul.Core.Links;
 /// <param name="Password">The archive password.</param>
 /// <param name="Directory">The folder to save them in.</param>
 /// <param name="AutoStart">Start downloading them once they're checked, without waiting in the link grabber.</param>
-public sealed record LinkJob(string Text, string? Package = null, string? Password = null, string? Directory = null, bool? AutoStart = null);
+public sealed record LinkJob(string Text, string? Package = null, string? Password = null, string? Directory = null, bool? AutoStart = null)
+{
+    /// <summary>Links already worked out, with their names, sizes and checksums (from a Metalink file), added as they are.</summary>
+    public IReadOnlyList<Plugins.ResolvedLink>? Links { get; init; }
+}
 
 /// <summary>
 /// Reads files that hold links: a plain list (.txt, .lst), a saved web page (.html), an Internet shortcut (.url),
 /// or a .crawljob, the key=value (or JSON) format download managers use for folder watching:
 /// <c>text=https://…</c>, <c>packageName=…</c>, <c>extractPasswords=["…"]</c>, <c>downloadFolder=…</c>,
-/// <c>autoStart=TRUE</c>, with several jobs separated by blank lines.
+/// <c>autoStart=TRUE</c>, with several jobs separated by blank lines. Also Metalink files (.meta4, .metalink).
 /// </summary>
 public static partial class LinkFiles
 {
     /// <summary>Bigger files aren't link lists; they're left alone.</summary>
     public const long MaxSize = 4 << 20;
 
-    private static readonly string[] Extensions = [".txt", ".lst", ".url", ".crawljob", ".html", ".htm"];
+    private static readonly string[] Extensions = [".txt", ".lst", ".url", ".crawljob", ".html", ".htm", ".meta4", ".metalink"];
 
     public static bool IsLinkFile(string path) => Extensions.Contains(Path.GetExtension(path).ToLowerInvariant());
 
@@ -36,7 +40,27 @@ public static partial class LinkFiles
             throw new IOException($"{info.Name} is too big to be a list of links.");
         }
 
+        if (Metalink.IsMetalinkName(path))
+        {
+            var data = File.ReadAllBytes(path);
+            return MetalinkJob(info.Name, () => Metalink.Parse(data, data.Length, Metalink.PackageFor(info.Name)));
+        }
+
         return Parse(info.Name, File.ReadAllText(path));
+    }
+
+    /// <exception cref="InvalidDataException">It isn't a Metalink file.</exception>
+    private static IReadOnlyList<LinkJob> MetalinkJob(string fileName, Func<IReadOnlyList<Plugins.ResolvedLink>> parse)
+    {
+        try
+        {
+            var links = parse();
+            return links.Count == 0 ? [] : [new LinkJob("", Metalink.PackageFor(fileName)) { Links = links }];
+        }
+        catch (FormatException ex)
+        {
+            throw new InvalidDataException($"{fileName}: {ex.Message}", ex);
+        }
     }
 
     public static IReadOnlyList<LinkJob> Parse(string fileName, string text)
@@ -48,6 +72,9 @@ public static partial class LinkFiles
                 var url = text.Split('\n').Select(l => l.Trim())
                     .FirstOrDefault(l => l.StartsWith("URL=", StringComparison.OrdinalIgnoreCase));
                 return url is null ? [] : [new LinkJob(url[4..])];
+
+            case ".meta4" or ".metalink":
+                return MetalinkJob(fileName, () => Metalink.Parse(text.TrimStart('﻿'), Metalink.PackageFor(fileName)));
 
             case ".crawljob":
                 var trimmed = text.TrimStart('﻿', ' ', '\t', '\r', '\n');

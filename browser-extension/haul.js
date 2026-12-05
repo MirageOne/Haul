@@ -19,10 +19,10 @@ function browserName() {
 function explain(error) {
   const text = String(error?.message ?? error);
   if (/not found|no such native application/i.test(text)) {
-    return "Haul isn't set up for this browser yet. Start Haul once (1.0.6 or later), then try again.";
+    return "Haul isn't set up for this browser yet. Install Haul, or start it once if you have it (1.0.6 or later), then try again.";
   }
   if (/forbidden/i.test(text)) {
-    return "This copy of the extension isn't the one Haul knows. Install it from Haul: Settings > Browser.";
+    return "This version of Haul doesn't know this copy of the extension. Update Haul, or install the extension from Haul: Settings > Browser.";
   }
   return "Couldn't reach Haul: " + text;
 }

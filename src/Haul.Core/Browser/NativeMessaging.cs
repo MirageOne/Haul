@@ -68,7 +68,16 @@ public static class NativeHost
     /// <summary>The ID the extension has in Edge, Chrome and other Chromium browsers (fixed by the key in its manifest).</summary>
     public const string ChromiumExtensionId = "fnbgnahigeiodhmkaemikgidcefoedhc";
 
-    /// <summary>The ID the extension has in Firefox.</summary>
+    /// <summary>
+    /// The IDs the extension gets in the Edge Add-ons store and the Chrome Web Store. Each store gives its own ID
+    /// (shown in its developer dashboard once the extension is uploaded); add them here so Haul lets those copies in.
+    /// </summary>
+    public static readonly IReadOnlyList<string> StoreExtensionIds = [];
+
+    /// <summary>Every Chromium extension ID Haul lets in: the one loaded from Haul's folder, and the store copies.</summary>
+    public static IReadOnlyList<string> ChromiumExtensionIds => [ChromiumExtensionId, .. StoreExtensionIds];
+
+    /// <summary>The ID the extension has in Firefox, from Haul's folder or from Firefox Add-ons alike.</summary>
     public const string FirefoxExtensionId = "haul-extension@haul.app";
 
     /// <summary>
@@ -342,13 +351,13 @@ public static class NativeHostRegistration
         (@"Software\Mozilla\NativeMessagingHosts\" + NativeHost.Name, true),
     ];
 
-    /// <summary>The host manifest: Haul's path, and the one extension allowed to start it.</summary>
+    /// <summary>The host manifest: Haul's path, and the extensions allowed to start it.</summary>
     public static string Manifest(string exePath, bool firefox)
     {
         var description = "Haul, the download manager: takes links from the Haul extension.";
         object manifest = firefox
             ? new { name = NativeHost.Name, description, path = exePath, type = "stdio", allowed_extensions = new[] { NativeHost.FirefoxExtensionId } }
-            : new { name = NativeHost.Name, description, path = exePath, type = "stdio", allowed_origins = new[] { $"chrome-extension://{NativeHost.ChromiumExtensionId}/" } };
+            : new { name = NativeHost.Name, description, path = exePath, type = "stdio", allowed_origins = NativeHost.ChromiumExtensionIds.Select(id => $"chrome-extension://{id}/").ToArray() };
         return JsonSerializer.Serialize(manifest, new JsonSerializerOptions { WriteIndented = true });
     }
 

@@ -183,4 +183,32 @@ public sealed class BrowserExtensionTests
         Assert.DoesNotContain("9666", haul);
         Assert.True(new FileInfo(Path.Combine(folder, "icons", "icon128.png")).Length > 100);
     }
+    [Theory]
+    [InlineData(BrowserFamily.Chromium)]
+    [InlineData(BrowserFamily.Firefox)]
+    public void The_store_package_has_the_manifest_at_its_root_and_no_key(BrowserFamily family)
+    {
+        using var dir = new TempDir();
+        var zip = Path.Combine(dir.Path, "store", "haul.zip");
+        BrowserExtension.WriteStorePackage(zip, family);
+        BrowserExtension.WriteStorePackage(zip, family); // replaces an older one
+
+        using var archive = System.IO.Compression.ZipFile.OpenRead(zip);
+        Assert.Equal(BrowserExtension.Files.Order(StringComparer.Ordinal), archive.Entries.Select(e => e.FullName));
+        using var manifest = JsonDocument.Parse(archive.GetEntry("manifest.json")!.Open());
+        var root = manifest.RootElement;
+        Assert.False(root.TryGetProperty("key", out _)); // the store gives the ID; the Chrome Web Store refuses a key
+        Assert.Equal(family == BrowserFamily.Firefox, root.TryGetProperty("browser_specific_settings", out _));
+        Assert.Equal(family == BrowserFamily.Chromium, root.GetProperty("background").TryGetProperty("service_worker", out _));
+    }
+
+    [Fact]
+    public void Haul_lets_in_the_extension_from_its_folder_and_any_store_copies()
+    {
+        Assert.Equal(NativeHost.ChromiumExtensionId, NativeHost.ChromiumExtensionIds[0]);
+        Assert.Equal([NativeHost.ChromiumExtensionId, .. NativeHost.StoreExtensionIds], NativeHost.ChromiumExtensionIds);
+        using var manifest = JsonDocument.Parse(NativeHostRegistration.Manifest(@"C:\Haul\Haul.exe", firefox: false));
+        Assert.Equal(NativeHost.ChromiumExtensionIds.Select(id => $"chrome-extension://{id}/"),
+            manifest.RootElement.GetProperty("allowed_origins").EnumerateArray().Select(e => e.GetString()));
+    }
 }

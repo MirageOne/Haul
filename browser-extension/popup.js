@@ -12,6 +12,7 @@ async function refresh() {
   const ready = setUp && enabled;
   $("dot").className = "dot " + (ready && running ? "ok" : ready ? "" : "bad");
   $("sendPage").hidden = !ready;
+  $("getHaul").hidden = setUp;
   $("status").textContent = !setUp ? error
     : !running ? "Haul isn't running. It starts when you send it something."
     : !enabled ? "Browser integration is off in Haul's Settings."

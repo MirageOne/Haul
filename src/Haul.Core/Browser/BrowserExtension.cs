@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -50,6 +51,35 @@ public static class BrowserExtension
             source.CopyTo(output);
         }
         return full;
+    }
+
+    /// <summary>
+    /// Writes the zip to upload to a store: the Edge Add-ons store and the Chrome Web Store for
+    /// <see cref="BrowserFamily.Chromium"/>, Firefox Add-ons for <see cref="BrowserFamily.Firefox"/>. The stores
+    /// give the extension its ID, and the Chrome Web Store refuses a manifest with a key, so the key goes.
+    /// </summary>
+    public static void WriteStorePackage(string zipPath, BrowserFamily family)
+    {
+        var assembly = typeof(BrowserExtension).Assembly;
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(zipPath))!);
+        File.Delete(zipPath);
+        using var zip = ZipFile.Open(zipPath, ZipArchiveMode.Create);
+        foreach (var name in assembly.GetManifestResourceNames().Where(n => n.StartsWith("BrowserExtension", StringComparison.Ordinal)).Order(StringComparer.Ordinal))
+        {
+            var relative = name[Prefix.Length..].Replace('\\', '/');
+            var entry = zip.CreateEntry(relative, CompressionLevel.Optimal);
+            using var source = assembly.GetManifestResourceStream(name)!;
+            using var output = entry.Open();
+            if (relative == "manifest.json")
+            {
+                var manifest = JsonNode.Parse(ManifestFor(new StreamReader(source).ReadToEnd(), family))!.AsObject();
+                manifest.Remove("key");
+                using var writer = new StreamWriter(output);
+                writer.Write(manifest.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+                continue;
+            }
+            source.CopyTo(output);
+        }
     }
 
     /// <summary>

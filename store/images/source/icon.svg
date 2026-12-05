@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <!-- Same drawing as tools/make-icon.ps1. -->
+  <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0078d4"/><stop offset="1" stop-color="#00bcf2"/></linearGradient></defs>
+  <rect x="8" y="8" width="240" height="240" rx="28" fill="url(#g)"/>
+  <rect x="110" y="52" width="36" height="86" fill="#fff"/>
+  <polygon points="68,126 188,126 128,190" fill="#fff"/>
+  <rect x="64" y="200" width="128" height="16" fill="#fff"/>
+</svg>

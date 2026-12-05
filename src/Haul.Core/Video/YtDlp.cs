@@ -102,10 +102,11 @@ public static partial class YtDlp
             VideoQuality.P480 => "res:480,",
             _ => "res,",
         };
-        // MP4 with H.264 and AAC where the site has it, so the file plays everywhere.
+        // MP4 with H.264 and AAC where the site has it at that resolution, so the file plays everywhere
+        // (higher resolutions often come only as VP9 or AV1, which the resolution wins over).
         return hasFfmpeg
-            ? ["-f", "bv*+ba/b", "-S", height + "ext:mp4:m4a", "--merge-output-format", "mp4"]
-            : ["-f", "b", "-S", height + "ext:mp4:m4a"];
+            ? ["-f", "bv*+ba/b", "-S", height + "vcodec:h264,ext:mp4:m4a", "--merge-output-format", "mp4"]
+            : ["-f", "b", "-S", height + "vcodec:h264,ext:mp4:m4a"];
     }
 
     /// <summary>The extension a download of this quality usually ends up with (yt-dlp says the real one when it's done).</summary>

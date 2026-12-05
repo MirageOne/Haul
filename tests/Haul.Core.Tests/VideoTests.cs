@@ -39,8 +39,8 @@ public sealed class VideoTests : IDisposable
     [Fact]
     public void Quality_picks_formats_that_fit_without_FFmpeg_too()
     {
-        Assert.Equal(["-f", "bv*+ba/b", "-S", "res:1080,ext:mp4:m4a", "--merge-output-format", "mp4"], YtDlp.FormatArguments(VideoQuality.P1080, hasFfmpeg: true));
-        Assert.Equal(["-f", "b", "-S", "res,ext:mp4:m4a"], YtDlp.FormatArguments(VideoQuality.Best, hasFfmpeg: false));
+        Assert.Equal(["-f", "bv*+ba/b", "-S", "res:1080,vcodec:h264,ext:mp4:m4a", "--merge-output-format", "mp4"], YtDlp.FormatArguments(VideoQuality.P1080, hasFfmpeg: true));
+        Assert.Equal(["-f", "b", "-S", "res,vcodec:h264,ext:mp4:m4a"], YtDlp.FormatArguments(VideoQuality.Best, hasFfmpeg: false));
         Assert.Equal("ba[ext=m4a]/ba/b", YtDlp.FormatArguments(VideoQuality.AudioOnly, hasFfmpeg: false)[1]);
         Assert.Equal(".m4a", YtDlp.ExtensionFor(VideoQuality.AudioOnly));
     }
@@ -188,7 +188,7 @@ public sealed class VideoTests : IDisposable
         Assert.Equal("home:" + _dir.Path, args[args.IndexOf("-P") + 1]);
         Assert.Equal("500K", args[args.IndexOf("--limit-rate") + 1]);
         Assert.Equal(@"C:\fake\ffmpeg.exe", args[args.IndexOf("--ffmpeg-location") + 1]);
-        Assert.Contains("res:720,ext:mp4:m4a", args);
+        Assert.Contains("res:720,vcodec:h264,ext:mp4:m4a", args);
     }
 
     [Fact]

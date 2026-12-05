@@ -47,7 +47,8 @@ public class SourceException(string message, bool permanent, Exception? inner = 
 
 public static class DownloadSources
 {
-    public static IReadOnlyList<IDownloadSource> BuiltIn { get; } = [new MegaSource(), new Plugins.OneDrive.OneDriveSource(), new Plugins.MediaFire.MediaFireSource()];
+    public static IReadOnlyList<IDownloadSource> BuiltIn { get; } = [new MegaSource(), new Plugins.OneDrive.OneDriveSource(), new Plugins.MediaFire.MediaFireSource(),
+        new Plugins.FileHosts.PixelDrainSource(), new Plugins.FileHosts.PCloudSource(), new Plugins.FileHosts.YandexDiskSource()];
 
     public static IDownloadSource? For(Uri link, IReadOnlyList<IDownloadSource>? sources = null) =>
         (sources ?? BuiltIn).FirstOrDefault(s => s.CanHandle(link));

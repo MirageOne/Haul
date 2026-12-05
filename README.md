@@ -50,6 +50,12 @@ JDownloader's workflow (link grabber → queue → post-processing) and reimagin
   is updated.
 - **MediaFire.** File and folder links (a folder keeps its subfolders), checked against MediaFire's checksums. If
   MediaFire asks to check you're not a robot, Haul says so rather than getting around it.
+- **PixelDrain.** File and list links, checked against PixelDrain's SHA-256. When PixelDrain asks for a captcha or
+  you've hit its free limit, Haul says so instead of downloading.
+- **pCloud and Yandex Disk.** Public file and folder links (a folder keeps its subfolders). No account needed;
+  Yandex's checksums are checked. Their download addresses expire, so Haul asks for a fresh one each time.
+- **GoFile.** Folder links, checked against GoFile's MD5. GoFile opens its API to premium accounts only, so add
+  your GoFile API token as an account for gofile.io in Plugins.
 - **GitLab, Codeberg/Gitea/Forgejo and Bitbucket.** Like GitHub: a release page becomes its files (the latest
   release, or the tag's), a file view becomes the raw file, and a repository becomes a ZIP of its code (on GitLab a
   folder link too). Covers gitlab.com and public GitLab sites (GNOME, freedesktop.org, KDE, Debian, Arch, VideoLAN…),
@@ -189,7 +195,7 @@ sign-in:
 
 | Path | What's there |
 | --- | --- |
-| `src/Haul.Core` | UI-free engine: `SegmentedDownloader`, `DownloadManager` (queue, retries, persistence, extraction), `FastConnect`, `LinkExtractor`, `LinkProbe`, `Links/` (`LinkFiles`, `Metalink`), `Archives/` (`ArchiveExtractor`, `ArchiveNames`, `PasswordStore`), `Checksums/` (`ChecksumFile`, `FileHash`), `Plugins/` (`ILinkPlugin`, `IPagePlugin`, built-ins incl. `MetalinkPlugin`, `HuggingFacePlugin`, `InternetArchivePlugin`, `Mega/`, `OneDrive/`, `MediaFire/`, `CodeHosts/` for GitLab, Gitea, Bitbucket and SourceForge), `Downloads/DownloadSource` (sites whose addresses expire or whose files need decoding), `Downloads/DownloadRunner` (downloads a helper program runs), `Browser/` (`NativeHost`, `BridgePipe`, `NativeHostRegistration`, `BrowserExtension`, Click'n'Load), `Video/` (yt-dlp: `VideoTools`, `VideoPlugin`, `YtDlpRunner`; FFmpeg: `Converter`), `Accounts/`, `Remote/` (`MiniHttpServer`, `RemoteControl`, the phone page), `Scripts/` (`ScriptRunner`), `Updates/` (`Updater`), settings |
+| `src/Haul.Core` | UI-free engine: `SegmentedDownloader`, `DownloadManager` (queue, retries, persistence, extraction), `FastConnect`, `LinkExtractor`, `LinkProbe`, `Links/` (`LinkFiles`, `Metalink`), `Archives/` (`ArchiveExtractor`, `ArchiveNames`, `PasswordStore`), `Checksums/` (`ChecksumFile`, `FileHash`), `Plugins/` (`ILinkPlugin`, `IPagePlugin`, built-ins incl. `MetalinkPlugin`, `HuggingFacePlugin`, `InternetArchivePlugin`, `Mega/`, `OneDrive/`, `MediaFire/`, `FileHosts/` for PixelDrain, GoFile, pCloud and Yandex Disk, `CodeHosts/` for GitLab, Gitea, Bitbucket and SourceForge), `Downloads/DownloadSource` (sites whose addresses expire or whose files need decoding), `Downloads/DownloadRunner` (downloads a helper program runs), `Browser/` (`NativeHost`, `BridgePipe`, `NativeHostRegistration`, `BrowserExtension`, Click'n'Load), `Video/` (yt-dlp: `VideoTools`, `VideoPlugin`, `YtDlpRunner`; FFmpeg: `Converter`), `Accounts/`, `Remote/` (`MiniHttpServer`, `RemoteControl`, the phone page), `Scripts/` (`ScriptRunner`), `Updates/` (`Updater`), settings |
 | `src/Haul.App` | WinUI 3 app: Downloads, Link grabber and Settings pages, view models, clipboard and notification services |
 | `tests/Haul.Core.Tests` | Engine tests against an in-memory HTTP server that can drop connections, refuse ranges and limit connections |
 | `browser-extension` | The Edge / Chrome / Firefox extension (Manifest V3), embedded into Haul at build time |

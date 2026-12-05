@@ -8,45 +8,48 @@ function say(text, bad) {
 }
 
 async function refresh() {
-  const { running, paired } = await haulStatus();
-  $("dot").className = "dot " + (running && paired ? "ok" : "bad");
-  $("connect").hidden = !running || paired;
-  $("sendPage").hidden = !(running && paired);
-  $("status").textContent = !running
-    ? "Haul isn't running, or browser integration is off in Haul's Settings."
-    : paired ? "Connected to Haul." : "Connect this browser so it can send links to Haul.";
+  const { setUp, running, enabled, error } = await haulStatus();
+  const ready = setUp && enabled;
+  $("dot").className = "dot " + (ready && running ? "ok" : ready ? "" : "bad");
+  $("sendPage").hidden = !ready;
+  $("status").textContent = !setUp ? error
+    : !running ? "Haul isn't running. It starts when you send it something."
+    : !enabled ? "Browser integration is off in Haul's Settings."
+    : "Connected to Haul.";
   $("dot").title = $("status").textContent;
 }
 
-$("connect").addEventListener("click", async () => {
-  $("connect").disabled = true;
-  say("Switch to Haul and allow this browser.");
-  try {
-    await haulConnect();
-    say("");
-  } catch (e) {
-    say(e.message, true);
-  } finally {
-    $("connect").disabled = false;
-    refresh();
-  }
-});
-
 $("sendPage").addEventListener("click", async () => {
   $("sendPage").disabled = true;
+  say("");
   const [tab] = await api.tabs.query({ active: true, currentWindow: true });
   const result = await api.runtime.sendMessage({ type: "send-page", tab: { id: tab.id, url: tab.url } });
   say(result.ok ? `Sent ${result.count} link${result.count === 1 ? "" : "s"} to Haul.` : result.error, !result.ok);
   $("sendPage").disabled = false;
+  refresh();
 });
 
-for (const id of ["startNow", "takeOver"]) {
-  $(id).addEventListener("change", () => api.storage.local.set({ [id]: $(id).checked }));
-}
+$("startNow").addEventListener("change", () => api.storage.local.set({ startNow: $("startNow").checked }));
+
+// Taking over downloads needs the downloads permission, asked for here (it must come straight from the click).
+$("takeOver").addEventListener("change", () => {
+  const box = $("takeOver");
+  const request = box.checked
+    ? api.permissions.request({ permissions: ["downloads"] })
+    : api.permissions.remove({ permissions: ["downloads"] }).then(() => false);
+  request.then(granted => {
+    box.checked = !!granted;
+    api.storage.local.set({ takeOver: !!granted });
+  }, e => {
+    box.checked = false;
+    say(e.message, true);
+  });
+});
 
 (async () => {
   const saved = await api.storage.local.get(["startNow", "takeOver"]);
+  const allowed = await api.permissions.contains({ permissions: ["downloads"] });
   $("startNow").checked = !!saved.startNow;
-  $("takeOver").checked = !!saved.takeOver;
+  $("takeOver").checked = !!saved.takeOver && allowed;
   refresh();
 })();

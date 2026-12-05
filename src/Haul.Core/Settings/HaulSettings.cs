@@ -55,11 +55,11 @@ public sealed class HaulSettings
     /// <summary>The release tag the user chose to skip; it isn't offered again.</summary>
     public string? SkippedUpdate { get; set; }
 
-    /// <summary>Take links from the Haul browser extension and Click'n'Load buttons (127.0.0.1:9666).</summary>
+    /// <summary>Take links from the Haul browser extension (through native messaging).</summary>
     public bool BrowserIntegration { get; set; } = true;
 
-    /// <summary>Browser extensions allowed to send links.</summary>
-    public List<PairedBrowser> PairedBrowsers { get; set; } = [];
+    /// <summary>Take links from Click'n'Load buttons on download sites (on 127.0.0.1:9666).</summary>
+    public bool ClickNLoad { get; set; }
 
     /// <summary>Serve the remote-control page and API.</summary>
     public bool RemoteEnabled { get; set; }
@@ -116,7 +116,6 @@ public sealed class HaulSettings
         copy.DisabledPlugins = [.. DisabledPlugins];
         copy.Schedule = [.. Schedule.Select(r => r.Clone())];
         copy.Scripts = [.. Scripts.Select(r => r.Clone())];
-        copy.PairedBrowsers = [.. PairedBrowsers.Select(r => r.Clone())];
         return copy;
     }
 

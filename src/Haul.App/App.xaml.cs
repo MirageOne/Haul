@@ -64,15 +64,6 @@ public partial class App : Application
             MainWindow.DispatcherQueue.TryEnqueue(() => MainWindow.AddRemoteLinks(text)));
 
         Services.BrowserService.Initialize(
-            drop => MainWindow.DispatcherQueue.TryEnqueue(() => MainWindow.AddBrowserLinks(drop)),
-            (origin, name) =>
-            {
-                var answer = new TaskCompletionSource<bool?>();
-                if (!MainWindow.DispatcherQueue.TryEnqueue(async () => answer.TrySetResult(await MainWindow.AskToPairAsync(origin, name))))
-                {
-                    answer.TrySetResult(null);
-                }
-                return answer.Task;
-            });
+            drop => MainWindow.DispatcherQueue.TryEnqueue(() => MainWindow.AddBrowserLinks(drop)));
     }
 }

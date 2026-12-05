@@ -400,39 +400,6 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    /// <summary>Asks whether a browser extension may send links. Null if it can't ask right now.</summary>
-    public async Task<bool?> AskToPairAsync(string origin, string name)
-    {
-        BringToFront();
-        if (DialogService.IsOpen)
-        {
-            return null;
-        }
-
-        var text = new StackPanel { Spacing = 8, MaxWidth = 440 };
-        text.Children.Add(new TextBlock
-        {
-            TextWrapping = TextWrapping.Wrap,
-            Text = $"The Haul extension in {name} wants to send links to Haul. Allow it only if you just clicked Connect in your browser.",
-        });
-        text.Children.Add(new TextBlock
-        {
-            TextWrapping = TextWrapping.Wrap,
-            Style = (Style)Application.Current.Resources["CaptionStyle"],
-            Text = origin,
-            IsTextSelectionEnabled = true,
-        });
-        var dialog = new ContentDialog
-        {
-            Title = $"Connect {name}?",
-            Content = text,
-            PrimaryButtonText = "Allow",
-            CloseButtonText = "Don't allow",
-            DefaultButton = ContentDialogButton.Close,
-        };
-        return await DialogService.ShowAsync(dialog, RootGrid) == ContentDialogResult.Primary;
-    }
-
     /// <summary>Links sent from the remote-control page: checked, then started.</summary>
     public void AddRemoteLinks(string text)
     {

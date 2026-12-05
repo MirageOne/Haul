@@ -222,7 +222,7 @@
                         <StackPanel Grid.Column="1" VerticalAlignment="Center">
                             <TextBlock Text="Browser integration" />
                             <TextBlock Style="{StaticResource CaptionStyle}" TextWrapping="Wrap"
-                                       Text="Lets the Haul extension for Edge, Chrome and Firefox send links and downloads to Haul, and Click'n'Load buttons on download sites put links in the link grabber. Only programs on this PC can connect." />
+                                       Text="Lets the Haul extension for Edge, Chrome and Firefox send links and downloads to Haul. Haul tells the browsers where it is (for your Windows account only), and only the Haul extension can talk to it: no pairing, no open port." />
                         </StackPanel>
                         <ToggleSwitch Grid.Column="2" x:Name="BrowserToggle" OnContent="" OffContent="" MinWidth="0" Toggled="OnBrowserToggled" />
                     </Grid>
@@ -231,8 +231,27 @@
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <Button Content="Install the extension…" Click="OnInstallExtension" />
                         </StackPanel>
-                        <StackPanel x:Name="BrowsersPanel" Spacing="4" />
                     </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource CardStyle}">
+                <StackPanel Spacing="12">
+                    <Grid Style="{StaticResource RowGrid}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <FontIcon Glyph="&#xE71B;" />
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock Text="Click'n'Load" />
+                            <TextBlock Style="{StaticResource CaptionStyle}" TextWrapping="Wrap"
+                                       Text="Download sites' Click'n'Load buttons put their links in the link grabber, for you to look at. Haul listens for them on 127.0.0.1:9666, reachable from this PC only." />
+                        </StackPanel>
+                        <ToggleSwitch Grid.Column="2" x:Name="ClickNLoadToggle" OnContent="" OffContent="" MinWidth="0" Toggled="OnBrowserToggled" />
+                    </Grid>
+                    <TextBlock x:Name="ClickNLoadStatus" TextWrapping="Wrap" Margin="36,0,0,0" Visibility="Collapsed" />
                 </StackPanel>
             </Border>
 

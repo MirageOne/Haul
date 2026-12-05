@@ -59,3 +59,11 @@ Filename: "{app}\Haul.exe"; Description: "{cm:LaunchProgram,Haul}"; Flags: nowai
 [UninstallDelete]
 ; Left by a self-update while the old Haul was still running.
 Type: files; Name: "{app}\Haul.exe.old"
+
+[Registry]
+; Where browsers find Haul for the extension (Haul writes these itself on every start); removed on uninstall.
+Root: HKCU; Subkey: "Software\Microsoft\Edge\NativeMessagingHosts\app.haul.bridge"; Flags: uninsdeletekey dontcreatekey
+Root: HKCU; Subkey: "Software\Google\Chrome\NativeMessagingHosts\app.haul.bridge"; Flags: uninsdeletekey dontcreatekey
+Root: HKCU; Subkey: "Software\Chromium\NativeMessagingHosts\app.haul.bridge"; Flags: uninsdeletekey dontcreatekey
+Root: HKCU; Subkey: "Software\BraveSoftware\Brave-Browser\NativeMessagingHosts\app.haul.bridge"; Flags: uninsdeletekey dontcreatekey
+Root: HKCU; Subkey: "Software\Mozilla\NativeMessagingHosts\app.haul.bridge"; Flags: uninsdeletekey dontcreatekey

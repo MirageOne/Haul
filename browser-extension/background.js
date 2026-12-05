@@ -13,6 +13,7 @@ const MENU = {
 const MAX_PAGE_LINKS = 5000;
 
 api.runtime.onInstalled.addListener(() => {
+  api.storage.local.remove("token"); // from the days of pairing over 127.0.0.1:9666
   api.contextMenus.removeAll(() => {
     api.contextMenus.create({ id: MENU.link, title: "Download with Haul", contexts: ["link"] });
     api.contextMenus.create({ id: MENU.media, title: "Download with Haul", contexts: ["image", "video", "audio"] });
@@ -111,12 +112,12 @@ api.runtime.onMessage.addListener((message, sender, reply) => {
 });
 
 // Taking over the browser's own downloads, when turned on: Haul gets the link and the browser lets go.
-// If Haul doesn't take it (not running, not connected), the browser carries on as usual.
-api.downloads.onCreated.addListener(async item => {
+// If Haul doesn't take it (not set up, turned off), the browser carries on as usual. This needs the downloads
+// permission, which the extension asks for only when the option is turned on.
+async function onDownload(item) {
   const { takeOver } = await settings();
   const url = item.finalUrl || item.url;
   if (!takeOver || !/^(https?|ftp):/i.test(url) || item.state !== "in_progress") return;
-  if (!(await haulToken())) return;
 
   try {
     await haulSend({ urls: [url], start: true });
@@ -131,4 +132,24 @@ api.downloads.onCreated.addListener(async item => {
     // Already finished: both have it now.
   }
   await flash(true, "Haul took over the download");
+}
+
+let watchingDownloads = false;
+function watchDownloads() {
+  if (api.downloads && !watchingDownloads) {
+    api.downloads.onCreated.addListener(onDownload);
+    watchingDownloads = true;
+  }
+}
+watchDownloads();
+
+// The popup asks for the permission; the answer may come after it has closed (Firefox closes it for the prompt).
+api.permissions.onAdded.addListener(p => {
+  if (p.permissions?.includes("downloads")) {
+    api.storage.local.set({ takeOver: true });
+    watchDownloads();
+  }
+});
+api.permissions.onRemoved.addListener(p => {
+  if (p.permissions?.includes("downloads")) api.storage.local.set({ takeOver: false });
 });

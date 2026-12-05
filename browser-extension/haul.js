@@ -1,13 +1,9 @@
 "use strict";
-// Talking to Haul, which listens on this PC only. Shared by the background worker and the popup.
+// Talking to Haul through the browser's native messaging: the browser starts Haul's helper, which Haul registered
+// for this Windows user, and only this extension may use it. Shared by the background script and the popup.
 
-const HAUL = "http://127.0.0.1:9666";
+const HAUL_HOST = "app.haul.bridge";
 const api = globalThis.browser ?? globalThis.chrome;
-
-/** This extension's origin, e.g. chrome-extension://abc…, which Haul ties the connection to. */
-function extensionOrigin() {
-  return api.runtime.getURL("").replace(/\/$/, "");
-}
 
 function browserName() {
   const brands = navigator.userAgentData?.brands?.map(b => b.brand) ?? [];
@@ -19,54 +15,41 @@ function browserName() {
   return brands.find(b => !/Not.A.Brand|Chromium/i.test(b)) ?? "Chromium";
 }
 
-async function haulToken() {
-  return (await api.storage.local.get("token")).token ?? "";
+/** What went wrong reaching Haul, in words. */
+function explain(error) {
+  const text = String(error?.message ?? error);
+  if (/not found|no such native application/i.test(text)) {
+    return "Haul isn't set up for this browser yet. Start Haul once (1.0.6 or later), then try again.";
+  }
+  if (/forbidden/i.test(text)) {
+    return "This copy of the extension isn't the one Haul knows. Install it from Haul: Settings > Browser.";
+  }
+  return "Couldn't reach Haul: " + text;
 }
 
-async function haulFetch(path, body, token) {
-  const headers = { "X-Haul-Extension": extensionOrigin() };
-  if (body !== undefined) headers["Content-Type"] = "application/json";
-  if (token) headers["Authorization"] = "Bearer " + token;
-  return fetch(HAUL + path, { method: "POST", headers, body: body === undefined ? undefined : JSON.stringify(body), cache: "no-store" });
+/** Sends a message to Haul and returns its answer: { ok, running, error, … }. */
+async function haulRequest(message) {
+  try {
+    return await api.runtime.sendNativeMessage(HAUL_HOST, message);
+  } catch (e) {
+    return { ok: false, setUp: false, error: explain(e) };
+  }
 }
 
-/** { running, paired } */
+/** { setUp, running, enabled, error } */
 async function haulStatus() {
-  try {
-    const response = await haulFetch("/haul/ping", undefined, await haulToken());
-    if (!response.ok) return { running: false, paired: false };
-    const state = await response.json();
-    return { running: state.app === "Haul", paired: !!state.paired };
-  } catch {
-    return { running: false, paired: false };
-  }
+  const answer = await haulRequest({ type: "ping" });
+  return {
+    setUp: answer.setUp !== false,
+    running: !!answer.running,
+    enabled: answer.enabled !== false,
+    error: answer.error ?? "",
+  };
 }
 
-/** Asks Haul to let this browser in; Haul shows a prompt. */
-async function haulConnect() {
-  let response;
-  try {
-    response = await haulFetch("/haul/pair", { name: browserName() });
-  } catch {
-    throw new Error("Haul isn't running.");
-  }
-  if (!response.ok) throw new Error(await response.text());
-  const { token } = await response.json();
-  await api.storage.local.set({ token });
-}
-
-/** Sends links to Haul: { urls, text, package, start }. Returns how many links Haul found. */
+/** Sends links to Haul (starting it if need be): { urls, text, package, start }. Returns how many links Haul found. */
 async function haulSend(payload) {
-  let response;
-  try {
-    response = await haulFetch("/haul/links", payload, await haulToken());
-  } catch {
-    throw new Error("Haul isn't running. Start Haul and try again.");
-  }
-  if (response.status === 401) {
-    await api.storage.local.remove("token");
-    throw new Error("This browser isn't connected to Haul. Click the Haul button to connect.");
-  }
-  if (!response.ok) throw new Error(await response.text());
-  return (await response.json()).links;
+  const answer = await haulRequest(Object.assign({ type: "links", browser: browserName() }, payload));
+  if (!answer.ok) throw new Error(answer.error || "Haul didn't take the links.");
+  return answer.links;
 }

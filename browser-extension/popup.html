@@ -38,13 +38,12 @@
   </header>
 
   <p id="status">Looking for Haul…</p>
-  <button id="connect" class="primary" hidden>Connect to Haul</button>
   <button id="sendPage" hidden>Send all links on this page</button>
   <p id="message" class="muted" hidden></p>
 
   <hr>
   <label><input type="checkbox" id="startNow"> <span>Start downloads right away<br><span class="muted">Otherwise links wait in Haul's link grabber.</span></span></label>
-  <label><input type="checkbox" id="takeOver"> <span>Take over the browser's downloads<br><span class="muted">Downloads you start in the browser go to Haul instead, while Haul is running and connected. Ones that need you to be signed in may fail in Haul.</span></span></label>
+  <label><input type="checkbox" id="takeOver"> <span>Take over the browser's downloads<br><span class="muted">Downloads you start in the browser go to Haul instead (the browser asks to let the extension manage downloads). Ones that need you to be signed in may fail in Haul.</span></span></label>
   <p class="muted">Right-click a link, an image, selected text or the page to send it to Haul.</p>
 </main>
 <script src="haul.js"></script>

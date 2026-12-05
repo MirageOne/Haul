@@ -269,30 +269,16 @@ public sealed partial class SettingsPage : Page
         var loading = _loading;
         _loading = true;
         BrowserToggle.IsOn = s.BrowserIntegration;
+        ClickNLoadToggle.IsOn = s.ClickNLoad;
         _loading = loading;
 
         BrowserPanel.Visibility = s.BrowserIntegration ? Visibility.Visible : Visibility.Collapsed;
-        BrowserStatus.Text = BrowserService.Error is { } error ? "Couldn't start: " + error
-            : BrowserService.IsListening ? "On. Install the extension in your browser, then click its Haul button and choose Connect."
-            : "Starting…";
+        BrowserStatus.Text = BrowserService.RegistrationError is { } problem
+            ? "Haul couldn't tell the browsers where it is: " + problem
+            : "On. Install the extension in your browser; it works straight away.";
 
-        BrowsersPanel.Children.Clear();
-        foreach (var browser in s.PairedBrowsers.OrderBy(b => b.PairedAt))
-        {
-            var grid = new Grid { ColumnSpacing = 8 };
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            text.Children.Add(new TextBlock { Text = browser.Name });
-            text.Children.Add(new TextBlock { Text = $"Connected {browser.PairedAt.LocalDateTime:g}", Style = (Style)Application.Current.Resources["CaptionStyle"] });
-            grid.Children.Add(text);
-            var origin = browser.Origin;
-            var remove = IconButton("\uE711", $"Disconnect {browser.Name}");
-            remove.Click += (_, _) => AppServices.Settings.Update(x => x.PairedBrowsers.RemoveAll(p => p.Origin == origin));
-            Grid.SetColumn(remove, 1);
-            grid.Children.Add(remove);
-            BrowsersPanel.Children.Add(grid);
-        }
+        ClickNLoadStatus.Text = BrowserService.Error is { } error ? "Couldn't start: " + error : "";
+        ClickNLoadStatus.Visibility = s.ClickNLoad && BrowserService.Error is not null ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void OnBrowserToggled(object sender, RoutedEventArgs e)
@@ -301,16 +287,20 @@ public sealed partial class SettingsPage : Page
         {
             return;
         }
-        AppServices.Settings.Update(s => s.BrowserIntegration = BrowserToggle.IsOn);
+        AppServices.Settings.Update(s =>
+        {
+            s.BrowserIntegration = BrowserToggle.IsOn;
+            s.ClickNLoad = ClickNLoadToggle.IsOn;
+        });
         ShowBrowser();
     }
-
     private async void OnInstallExtension(object sender, RoutedEventArgs e)
     {
-        string folder;
+        string folder, firefox;
         try
         {
-            folder = Core.Browser.BrowserExtension.ExtractTo(BrowserService.ExtensionDirectory);
+            folder = Core.Browser.BrowserExtension.ExtractTo(BrowserService.ExtensionDirectory, Core.Browser.BrowserFamily.Chromium);
+            firefox = Core.Browser.BrowserExtension.ExtractTo(BrowserService.FirefoxExtensionDirectory, Core.Browser.BrowserFamily.Firefox);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -326,11 +316,12 @@ public sealed partial class SettingsPage : Page
             IsTextSelectionEnabled = true,
             Style = caption ? (Style)Application.Current.Resources["CaptionStyle"] : null,
         });
-        Para("The extension is in this folder:");
+        Para("Edge, Chrome, Brave, Opera or Vivaldi: open edge://extensions (or chrome://extensions), turn on Developer mode, choose \"Load unpacked\" and pick this folder:");
         Para(folder, caption: true);
-        Para("Edge or Chrome: open edge://extensions (or chrome://extensions), turn on Developer mode, choose \"Load unpacked\" and pick that folder.");
-        Para("Firefox: open about:debugging, choose This Firefox > Load Temporary Add-on and pick manifest.json in that folder. Firefox removes it when it closes, until the extension is published.");
-        Para("Then click the Haul button in the browser's toolbar and choose Connect. Haul asks you to allow it.");
+        Para("Firefox: open about:debugging, choose This Firefox > Load Temporary Add-on and pick manifest.json in this folder:");
+        Para(firefox, caption: true);
+        Para("Firefox keeps an add-on only once Mozilla has signed it, so until then it's gone when Firefox closes.", caption: true);
+        Para("That's all: the extension talks to Haul straight away, and starts it when you send it something.");
 
         var dialog = new ContentDialog
         {

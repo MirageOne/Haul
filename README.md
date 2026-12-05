@@ -17,10 +17,12 @@ JDownloader's workflow (link grabber → queue → post-processing) and reimagin
 - **Browser integration.** The Haul extension for Edge, Chrome and Firefox (in `browser-extension/`, and built into
   Haul: Settings > Browser > Install the extension) adds "Download with Haul" to the right-click menu of links, images,
   video and audio, "Send selected links" and "Send all links on this page", and can take over the browser's own
-  downloads. Click its toolbar button and choose Connect once: Haul asks you to allow that browser, and only that
-  extension can use the connection afterwards (a web page can't ask). Click'n'Load buttons on download sites work too
-  (`/flash/add` and encrypted `/flash/addcrypted2`); their links always wait in the link grabber for you to look at.
-  Haul listens for both on `127.0.0.1:9666`, reachable only from this PC.
+  downloads. It talks to Haul through the browsers' native messaging: Haul tells Edge, Chrome, Brave and Firefox where
+  it is (for your Windows account only, on every start), and the browser lets only the Haul extension start it. There's
+  no pairing and no open port, the extension asks for no access to websites' data, and sending links starts Haul if it
+  isn't running. Taking over downloads asks for the downloads permission only when you turn it on. Click'n'Load
+  buttons on download sites work too when turned on in Settings (`/flash/add` and encrypted `/flash/addcrypted2`, on
+  `127.0.0.1:9666`, reachable only from this PC); their links always wait in the link grabber for you to look at.
 - **Link lists and a watched folder.** Open a `.txt`, `.url`, `.html`, `.crawljob` or `.meta4` file with Haul (or drop it on the
   window) and its links go to the link grabber. Choose a folder in Settings and Haul picks up every list saved there,
   then moves it to the folder's `Added` subfolder. A `.crawljob` can set the package, archive password, save folder and
@@ -187,7 +189,7 @@ sign-in:
 
 | Path | What's there |
 | --- | --- |
-| `src/Haul.Core` | UI-free engine: `SegmentedDownloader`, `DownloadManager` (queue, retries, persistence, extraction), `FastConnect`, `LinkExtractor`, `LinkProbe`, `Links/` (`LinkFiles`, `Metalink`), `Archives/` (`ArchiveExtractor`, `ArchiveNames`, `PasswordStore`), `Checksums/` (`ChecksumFile`, `FileHash`), `Plugins/` (`ILinkPlugin`, `IPagePlugin`, built-ins incl. `MetalinkPlugin`, `HuggingFacePlugin`, `InternetArchivePlugin`, `Mega/`, `OneDrive/`, `MediaFire/`, `CodeHosts/` for GitLab, Gitea, Bitbucket and SourceForge), `Downloads/DownloadSource` (sites whose addresses expire or whose files need decoding), `Downloads/DownloadRunner` (downloads a helper program runs), `Video/` (yt-dlp: `VideoTools`, `VideoPlugin`, `YtDlpRunner`; FFmpeg: `Converter`), `Accounts/`, `Remote/` (`MiniHttpServer`, `RemoteControl`, the phone page), `Scripts/` (`ScriptRunner`), `Updates/` (`Updater`), settings |
+| `src/Haul.Core` | UI-free engine: `SegmentedDownloader`, `DownloadManager` (queue, retries, persistence, extraction), `FastConnect`, `LinkExtractor`, `LinkProbe`, `Links/` (`LinkFiles`, `Metalink`), `Archives/` (`ArchiveExtractor`, `ArchiveNames`, `PasswordStore`), `Checksums/` (`ChecksumFile`, `FileHash`), `Plugins/` (`ILinkPlugin`, `IPagePlugin`, built-ins incl. `MetalinkPlugin`, `HuggingFacePlugin`, `InternetArchivePlugin`, `Mega/`, `OneDrive/`, `MediaFire/`, `CodeHosts/` for GitLab, Gitea, Bitbucket and SourceForge), `Downloads/DownloadSource` (sites whose addresses expire or whose files need decoding), `Downloads/DownloadRunner` (downloads a helper program runs), `Browser/` (`NativeHost`, `BridgePipe`, `NativeHostRegistration`, `BrowserExtension`, Click'n'Load), `Video/` (yt-dlp: `VideoTools`, `VideoPlugin`, `YtDlpRunner`; FFmpeg: `Converter`), `Accounts/`, `Remote/` (`MiniHttpServer`, `RemoteControl`, the phone page), `Scripts/` (`ScriptRunner`), `Updates/` (`Updater`), settings |
 | `src/Haul.App` | WinUI 3 app: Downloads, Link grabber and Settings pages, view models, clipboard and notification services |
 | `tests/Haul.Core.Tests` | Engine tests against an in-memory HTTP server that can drop connections, refuse ranges and limit connections |
 | `browser-extension` | The Edge / Chrome / Firefox extension (Manifest V3), embedded into Haul at build time |

@@ -96,6 +96,14 @@ public sealed class VideoTests : IDisposable
     }
 
     [Fact]
+    public void A_video_that_needs_FFmpeg_says_so_when_it_is_missing()
+    {
+        string[] lines = ["ERROR: [youtube] jNQXAC9IVRw: Requested format is not available. Use --list-formats for a list of available formats"];
+        Assert.Contains("Get FFmpeg", YtDlp.Explain(lines, hasFfmpeg: false).Message);
+        Assert.StartsWith("Requested format is not available", YtDlp.Explain(lines, hasFfmpeg: true).Message);
+    }
+
+    [Fact]
     public void Progress_and_file_lines_are_read()
     {
         Assert.Equal(new YtDlp.Progress("137", 500, 1000, 2048.5), YtDlp.ReadProgress("HAUL\t137\t500\t1000\tNA\t2048.5"));

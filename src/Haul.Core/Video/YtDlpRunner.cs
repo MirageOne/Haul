@@ -82,7 +82,7 @@ public sealed class YtDlpRunner(VideoTools tools, Func<HaulSettings> settings, s
         item.BytesPerSecond = 0;
         if (exit != 0 || finished is null || !File.Exists(finished))
         {
-            var (message, permanent) = YtDlp.Explain(errors);
+            var (message, permanent) = YtDlp.Explain(errors, ffmpeg is not null || current.VideoQuality == VideoQuality.AudioOnly);
             throw permanent ? new PermanentDownloadException(message) : new IOException(message);
         }
 

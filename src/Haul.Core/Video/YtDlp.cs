@@ -219,7 +219,8 @@ public static partial class YtDlp
     public static string? ReadFile(string line) => line.StartsWith("HAULFILE\t", StringComparison.Ordinal) ? line[9..].Trim() : null;
 
     /// <summary>"ERROR: [youtube] abc: Video unavailable" → "Video unavailable", with whether trying again can't help.</summary>
-    public static (string Message, bool Permanent) Explain(IEnumerable<string> errorLines)
+    /// <param name="hasFfmpeg">Whether FFmpeg was there: without it, a video that only comes as separate streams can't be had.</param>
+    public static (string Message, bool Permanent) Explain(IEnumerable<string> errorLines, bool hasFfmpeg = true)
     {
         var error = errorLines.LastOrDefault(l => l.StartsWith("ERROR:", StringComparison.Ordinal));
         if (error is null)
@@ -231,6 +232,10 @@ public static partial class YtDlp
         if (message.Contains("not a bot", StringComparison.OrdinalIgnoreCase))
         {
             return ("The site wants a sign-in to show this isn't a bot. Haul doesn't get around that; try again later.", true);
+        }
+        if (!hasFfmpeg && message.StartsWith("Requested format is not available", StringComparison.OrdinalIgnoreCase))
+        {
+            return ("This video only comes as separate video and sound, which FFmpeg joins. Get FFmpeg in Settings > Video sites (or choose Sound only).", true);
         }
         if (message.StartsWith("Unsupported URL", StringComparison.OrdinalIgnoreCase))
         {

@@ -840,8 +840,8 @@ public sealed partial class SettingsPage : Page
         var audio = AppServices.Settings.Current.VideoQuality == VideoQuality.AudioOnly;
         FfmpegStatus.Text = ffmpeg is null
             ? audio
-                ? "Not needed for sound only. For video: sites send the best qualities as separate video and sound, which FFmpeg joins; without it, YouTube gives at most 360p."
-                : "Sites send the best qualities as separate video and sound, which FFmpeg joins. Without it, YouTube gives at most 360p. About 150 MB, from yt-dlp's FFmpeg builds."
+                ? "Not needed for sound only. For video: sites send the best qualities (and on YouTube, most videos) as separate video and sound, which FFmpeg joins."
+                : "Needed for most YouTube videos and the best qualities elsewhere: sites send them as separate video and sound, which FFmpeg joins. About 150 MB, from yt-dlp's FFmpeg builds."
             : ffmpeg == tools.OwnFfmpeg ? "Installed. Video and sound are joined into one MP4." : $"Using {ffmpeg} (on the PATH).";
         FfmpegButton.Visibility = ffmpeg == tools.OwnFfmpeg ? Visibility.Collapsed : Visibility.Visible;
     }

@@ -118,7 +118,7 @@ public sealed class VideoPlugin(VideoTools tools, Func<VideoQuality> quality, IT
         var json = output.ToString().Trim();
         if (exit != 0 || !json.StartsWith('{'))
         {
-            throw new PluginException(YtDlp.Explain(errors).Message);
+            throw new PluginException(YtDlp.Explain(errors, tools.Ffmpeg is not null || chosen == VideoQuality.AudioOnly).Message);
         }
         return (json, exit);
     }

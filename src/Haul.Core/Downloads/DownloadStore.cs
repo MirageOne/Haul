@@ -70,6 +70,7 @@ public sealed class DownloadStore(string path)
         AddedAt = item.AddedAt,
         CompletedAt = item.CompletedAt,
         ExpectedHash = item.ExpectedHash,
+        Handler = item.Handler,
         Password = item.Password,
         Extraction = item.Extraction,
         ExtractMessage = item.ExtractMessage,

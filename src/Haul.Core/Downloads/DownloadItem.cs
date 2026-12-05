@@ -144,6 +144,9 @@ public sealed class DownloadItem
     /// <summary>Optional expected hash, "sha256:..." / "sha1:..." / "md5:...".</summary>
     public string? ExpectedHash { get; set; }
 
+    /// <summary>The helper program that downloads it ("yt-dlp" for videos), or null for Haul's own downloader.</summary>
+    public string? Handler { get; set; }
+
     /// <summary>The archive password to try first when extracting it (e.g. the one given with the links).</summary>
     [JsonIgnore]
     public string? Password { get; set; }

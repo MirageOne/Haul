@@ -23,6 +23,9 @@ public sealed record DownloadRequest(string Url)
 
     public string? ExpectedHash { get; init; }
 
+    /// <summary>The helper program that downloads it ("yt-dlp"), or null for Haul's own downloader.</summary>
+    public string? Handler { get; init; }
+
     /// <summary>A folder inside the package's folder to save it in ("Photos/2024"), from a shared folder's layout.</summary>
     public string? Subfolder { get; init; }
 
@@ -88,6 +91,19 @@ public sealed class DownloadManager : IAsyncDisposable
     }
 
     public BandwidthLimiter Limiter { get; } = new();
+
+    /// <summary>Helper programs that run some downloads instead of Haul's own downloader (yt-dlp for videos).</summary>
+    public IReadOnlyList<IDownloadRunner> Runners { get; set; } = [];
+
+    private IDownloadRunner? RunnerFor(DownloadItem item) =>
+        item.Handler is null ? null : Runners.FirstOrDefault(r => r.CanRun(item));
+
+    /// <summary>Deletes what an unfinished download left: Haul's part file, or a helper program's.</summary>
+    private void DeletePartial(DownloadItem item)
+    {
+        TryDelete(item.PartPath);
+        RunnerFor(item)?.DeletePartial(item);
+    }
 
     /// <summary>Passwords tried on encrypted archives.</summary>
     public PasswordStore Passwords { get; }
@@ -189,6 +205,7 @@ public sealed class DownloadManager : IAsyncDisposable
                     TotalBytes = request.Size,
                     SupportsRanges = request.SupportsRanges,
                     ExpectedHash = request.ExpectedHash,
+                    Handler = request.Handler,
                     Password = string.IsNullOrEmpty(request.Password) ? null : request.Password,
                     Mirrors = CleanMirrors(uri.AbsoluteUri, [], request.Mirrors),
                     Status = request.Start ? DownloadStatus.Queued : DownloadStatus.Paused,
@@ -655,7 +672,7 @@ public sealed class DownloadManager : IAsyncDisposable
 
         foreach (var item in toRemove)
         {
-            TryDelete(item.PartPath);
+            DeletePartial(item);
             if (deleteFiles && item.Status == DownloadStatus.Completed)
             {
                 TryDelete(item.FullPath);
@@ -755,7 +772,15 @@ public sealed class DownloadManager : IAsyncDisposable
         try
         {
             item.Attempts++;
-            await _downloader.RunAsync(item, options, cts.Token).ConfigureAwait(false);
+            if (item.Handler is not null)
+            {
+                var runner = RunnerFor(item) ?? throw new PermanentDownloadException($"Haul can't download this: it needs {item.Handler}, which isn't set up.");
+                await runner.RunAsync(item, options, cts.Token).ConfigureAwait(false);
+            }
+            else
+            {
+                await _downloader.RunAsync(item, options, cts.Token).ConfigureAwait(false);
+            }
 
             lock (_gate)
             {
@@ -1128,7 +1153,7 @@ public sealed class DownloadManager : IAsyncDisposable
             {
                 TryDelete(item.FullPath);
             }
-            TryDelete(item.PartPath);
+            DeletePartial(item);
             item.ResetProgress();
             item.Status = DownloadStatus.Queued;
             item.Error = null;

@@ -141,6 +141,7 @@ public sealed partial class LinkRowViewModel : ObservableObject
         ResolvedUrl = Probe?.FinalUri?.AbsoluteUri,
         ExpectedHash = ExpectedHash,
         Subfolder = Hint?.Folder,
+        Handler = Hint?.Handler,
         Password = Password,
         Start = start,
     };
@@ -329,6 +330,21 @@ public sealed partial class LinkGrabberViewModel : ObservableObject
 
     private async Task ProbeAsync(LinkRowViewModel row)
     {
+        // A helper program (yt-dlp) downloads it, and already said what it is: a web request would only find the page.
+        if (row.Hint is { Handler: not null } hint)
+        {
+            _dispatcher.TryEnqueue(() =>
+            {
+                row.SetOnline(new ProbeResult(row.Uri, hint.FileName ?? "video", hint.Size, false, null));
+                CheckDuplicate(row);
+                if (row.AutoStart && row.IsChecked && Rows.Contains(row))
+                {
+                    StartRows([row], startNow: true);
+                }
+            });
+            return;
+        }
+
         await _probeSlots.WaitAsync();
         try
         {

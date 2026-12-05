@@ -26,6 +26,9 @@ public sealed partial class SettingsPage : Page
         ShowRemote();
         ShowBrowser();
         ShowUpdates();
+        ShowVideoTools();
+        AppServices.Videos.Changed += OnVideoToolsChanged;
+        Unloaded += (_, _) => AppServices.Videos.Changed -= OnVideoToolsChanged;
         UpdateService.Changed += OnUpdatesChanged;
         Unloaded += (_, _) => UpdateService.Changed -= OnUpdatesChanged;
         BrowserService.StatusChanged += OnBrowserStatusChanged;
@@ -759,6 +762,7 @@ public sealed partial class SettingsPage : Page
         NotifyToggle.IsOn = s.NotifyOnComplete;
         KeepAwakeToggle.IsOn = s.KeepAwake;
         ThemeBox.SelectedIndex = (int)s.Theme;
+        VideoQualityBox.SelectedIndex = (int)s.VideoQuality;
 
         var version = Assembly.GetExecutingAssembly().GetName().Version;
         VersionText.Text = $"Haul {version?.ToString(3)}";
@@ -806,6 +810,72 @@ public sealed partial class SettingsPage : Page
             s.SpeedLimitKBps = (int)SpeedBox.Value;
             s.AutoRetries = (int)RetriesBox.Value;
         });
+    }
+
+    private void OnVideoQualityChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || VideoQualityBox.SelectedItem is not ComboBoxItem { Tag: string tag })
+        {
+            return;
+        }
+
+        AppServices.Settings.Update(s => s.VideoQuality = Enum.Parse<VideoQuality>(tag));
+        ShowVideoTools();
+    }
+
+    private void OnVideoToolsChanged(object? sender, EventArgs e) => DispatcherQueue.TryEnqueue(ShowVideoTools);
+
+    private void ShowVideoTools()
+    {
+        var tools = AppServices.Videos;
+        var ytDlp = tools.YtDlp;
+        YtDlpStatus.Text = ytDlp is null
+            ? "Needed for YouTube, Vimeo, Twitch, SoundCloud and other video sites. Haul downloads it from yt-dlp's GitHub releases (about 25 MB), checks it, and keeps it up to date."
+            : ytDlp == tools.OwnYtDlp
+                ? $"Version {tools.YtDlpVersion ?? "unknown"}, kept up to date by Haul (checked daily)."
+                : $"Using {ytDlp} (on the PATH). Get Haul's own copy to have it kept up to date.";
+        YtDlpButton.Content = ytDlp == tools.OwnYtDlp ? "Update now" : "Get yt-dlp";
+
+        var ffmpeg = tools.Ffmpeg;
+        var audio = AppServices.Settings.Current.VideoQuality == VideoQuality.AudioOnly;
+        FfmpegStatus.Text = ffmpeg is null
+            ? audio
+                ? "Not needed for sound only. For video: sites send the best qualities as separate video and sound, which FFmpeg joins; without it, YouTube gives at most 360p."
+                : "Sites send the best qualities as separate video and sound, which FFmpeg joins. Without it, YouTube gives at most 360p. About 150 MB, from yt-dlp's FFmpeg builds."
+            : ffmpeg == tools.OwnFfmpeg ? "Installed. Video and sound are joined into one MP4." : $"Using {ffmpeg} (on the PATH).";
+        FfmpegButton.Visibility = ffmpeg == tools.OwnFfmpeg ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private async void OnGetYtDlp(object sender, RoutedEventArgs e) =>
+        await InstallToolAsync(YtDlpButton, YtDlpProgress, YtDlpStatus, p => AppServices.Videos.InstallYtDlpAsync(p, CancellationToken.None), "yt-dlp");
+
+    private async void OnGetFfmpeg(object sender, RoutedEventArgs e) =>
+        await InstallToolAsync(FfmpegButton, FfmpegProgress, FfmpegStatus, p => AppServices.Videos.InstallFfmpegAsync(p, CancellationToken.None), "FFmpeg");
+
+    private async Task InstallToolAsync(Button button, ProgressBar bar, TextBlock status, Func<IProgress<double>, Task> install, string name)
+    {
+        button.IsEnabled = false;
+        bar.Value = 0;
+        bar.IsIndeterminate = true;
+        bar.Visibility = Visibility.Visible;
+        try
+        {
+            await Task.Run(() => install(new Progress<double>(p => DispatcherQueue.TryEnqueue(() =>
+            {
+                bar.IsIndeterminate = false;
+                bar.Value = p;
+            }))));
+            ShowVideoTools();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidDataException)
+        {
+            status.Text = $"Couldn't get {name}: {ex.Message}";
+        }
+        finally
+        {
+            button.IsEnabled = true;
+            bar.Visibility = Visibility.Collapsed;
+        }
     }
 
     private void OnThemeChanged(object sender, SelectionChangedEventArgs e)

@@ -236,6 +236,70 @@
                 </StackPanel>
             </Border>
 
+            <TextBlock Text="Video sites" Style="{StaticResource SectionHeaderStyle}" />
+
+            <Border Style="{StaticResource CardStyle}">
+                <StackPanel Spacing="8">
+                    <Grid Style="{StaticResource RowGrid}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <FontIcon Glyph="&#xE714;" />
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock Text="yt-dlp" />
+                            <TextBlock x:Name="YtDlpStatus" Style="{StaticResource CaptionStyle}" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <Button Grid.Column="2" x:Name="YtDlpButton" Content="Get yt-dlp" Click="OnGetYtDlp" VerticalAlignment="Center" />
+                    </Grid>
+                    <ProgressBar x:Name="YtDlpProgress" Margin="36,0,0,0" Visibility="Collapsed" Maximum="1" />
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource CardStyle}">
+                <StackPanel Spacing="8">
+                    <Grid Style="{StaticResource RowGrid}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <FontIcon Glyph="&#xE8D6;" />
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock Text="FFmpeg" />
+                            <TextBlock x:Name="FfmpegStatus" Style="{StaticResource CaptionStyle}" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <Button Grid.Column="2" x:Name="FfmpegButton" Content="Get FFmpeg" Click="OnGetFfmpeg" VerticalAlignment="Center" />
+                    </Grid>
+                    <ProgressBar x:Name="FfmpegProgress" Margin="36,0,0,0" Visibility="Collapsed" Maximum="1" />
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource CardStyle}">
+                <Grid Style="{StaticResource RowGrid}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <FontIcon Glyph="&#xE7F4;" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="Video quality" />
+                        <TextBlock Text="The best the site has, up to this. Applies to downloads that start from now on." Style="{StaticResource CaptionStyle}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <ComboBox Grid.Column="2" x:Name="VideoQualityBox" Width="160" SelectionChanged="OnVideoQualityChanged" VerticalAlignment="Center">
+                        <ComboBoxItem Content="Best available" Tag="Best" />
+                        <ComboBoxItem Content="2160p (4K)" Tag="P2160" />
+                        <ComboBoxItem Content="1440p" Tag="P1440" />
+                        <ComboBoxItem Content="1080p" Tag="P1080" />
+                        <ComboBoxItem Content="720p" Tag="P720" />
+                        <ComboBoxItem Content="480p" Tag="P480" />
+                        <ComboBoxItem Content="Sound only (M4A)" Tag="AudioOnly" />
+                    </ComboBox>
+                </Grid>
+            </Border>
+
             <TextBlock Text="Remote control" Style="{StaticResource SectionHeaderStyle}" />
 
             <Border Style="{StaticResource CardStyle}">

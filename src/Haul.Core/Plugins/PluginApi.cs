@@ -15,6 +15,9 @@ public sealed record ResolvedLink(Uri Url)
 
     /// <summary>A folder inside the package to save it in ("Photos/2024"), keeping a shared folder's layout.</summary>
     public string? Folder { get; init; }
+
+    /// <summary>The helper program that downloads it ("yt-dlp" for videos), or null for Haul's own downloader.</summary>
+    public string? Handler { get; init; }
 }
 
 /// <summary>

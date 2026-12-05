@@ -10,6 +10,18 @@ public enum AppTheme
     Dark,
 }
 
+/// <summary>The quality video downloads (through yt-dlp) aim for: the best up to this height, or just the sound.</summary>
+public enum VideoQuality
+{
+    Best,
+    P2160,
+    P1440,
+    P1080,
+    P720,
+    P480,
+    AudioOnly,
+}
+
 public sealed class HaulSettings
 {
     public string DownloadDirectory { get; set; } = DefaultDownloadDirectory();
@@ -85,6 +97,9 @@ public sealed class HaulSettings
 
     /// <summary>Ids of plugins the user turned off.</summary>
     public List<string> DisabledPlugins { get; set; } = [];
+
+    /// <summary>The quality video downloads aim for.</summary>
+    public VideoQuality VideoQuality { get; set; } = VideoQuality.P1080;
 
     /// <summary>Times to start or pause downloads, or change the speed limit.</summary>
     public List<ScheduleRule> Schedule { get; set; } = [];

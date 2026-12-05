@@ -4,6 +4,7 @@ using Haul.Core.Downloads;
 using Haul.Core.Plugins;
 using Haul.Core.Scripts;
 using Haul.Core.Settings;
+using Haul.Core.Video;
 
 namespace Haul.Services;
 
@@ -29,6 +30,11 @@ public static class AppServices
 
     public static ScriptRunner Scripts { get; private set; } = null!;
 
+    /// <summary>yt-dlp and FFmpeg, for video sites.</summary>
+    public static VideoTools Videos { get; private set; } = null!;
+
+    private static readonly CancellationTokenSource Stopping = new();
+
     public static string ScriptLogPath => Path.Combine(DataDirectory, "scripts.log");
 
     public static void Initialize()
@@ -37,11 +43,20 @@ public static class AppServices
         Settings = new SettingsStore(Path.Combine(DataDirectory, "settings.json"));
         Accounts = new AccountStore(Path.Combine(DataDirectory, "accounts.json"));
         Http = HaulHttp.Create(Accounts);
-        Plugins = new PluginHost(Http, id => !Settings.Current.DisabledPlugins.Contains(id));
+        Videos = new VideoTools(Http, Path.Combine(DataDirectory, "tools"));
+        Plugins = new PluginHost(Http, id => !Settings.Current.DisabledPlugins.Contains(id))
+        {
+            LinkPlugins = [.. BuiltInPlugins.Link(), new VideoPlugin(Videos, () => Settings.Current.VideoQuality)],
+        };
         Passwords = new PasswordStore(Path.Combine(DataDirectory, "passwords.dat"));
         History = new HistoryStore(Path.Combine(DataDirectory, "history.json"));
         Downloads = new DownloadManager(Http, new DownloadStore(Path.Combine(DataDirectory, "downloads.json")), () => Settings.Current,
-            Passwords, History);
+            Passwords, History)
+        {
+            Runners = [new YtDlpRunner(Videos, () => Settings.Current, Path.Combine(DataDirectory, "video-parts"))],
+        };
+        // The sites keep changing, so Haul's own yt-dlp is kept current (checked once a day).
+        _ = Task.Run(() => Videos.UpdateIfDueAsync(Stopping.Token));
         Settings.Changed += (_, _) => Downloads.ApplySettings();
         Downloads.ApplySettings();
         SchedulerService.Initialize();
@@ -58,6 +73,7 @@ public static class AppServices
 
     public static void Shutdown()
     {
+        Stopping.Cancel();
         NotificationService.Shutdown();
         FinishActions.Shutdown();
         SchedulerService.Shutdown();

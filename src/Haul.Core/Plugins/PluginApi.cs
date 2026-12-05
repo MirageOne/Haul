@@ -12,6 +12,9 @@ public sealed record ResolvedLink(Uri Url)
 
     /// <summary>"sha256:..." etc., verified after the download.</summary>
     public string? ExpectedHash { get; init; }
+
+    /// <summary>A folder inside the package to save it in ("Photos/2024"), keeping a shared folder's layout.</summary>
+    public string? Folder { get; init; }
 }
 
 /// <summary>

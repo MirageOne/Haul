@@ -23,6 +23,9 @@ public sealed record DownloadRequest(string Url)
 
     public string? ExpectedHash { get; init; }
 
+    /// <summary>A folder inside the package's folder to save it in ("Photos/2024"), from a shared folder's layout.</summary>
+    public string? Subfolder { get; init; }
+
     /// <summary>The archive password to try first when extracting it.</summary>
     public string? Password { get; init; }
 
@@ -74,13 +77,13 @@ public sealed class DownloadManager : IAsyncDisposable
     private readonly SemaphoreSlim _extractGate = new(1, 1);
 
     public DownloadManager(HttpClient http, DownloadStore store, Func<HaulSettings> settings, PasswordStore? passwords = null,
-        HistoryStore? history = null)
+        HistoryStore? history = null, IReadOnlyList<IDownloadSource>? sources = null)
     {
         _store = store;
         _settings = settings;
         Passwords = passwords ?? new PasswordStore(null);
         History = history ?? new HistoryStore(null);
-        _downloader = new SegmentedDownloader(http, Limiter);
+        _downloader = new SegmentedDownloader(http, Limiter, sources);
         _ticker = TickAsync(_shutdown.Token);
     }
 
@@ -206,6 +209,15 @@ public sealed class DownloadManager : IAsyncDisposable
         if (settings.SubfolderPerPackage && request.Directory is null && !string.IsNullOrWhiteSpace(request.Package))
         {
             directory = Path.Combine(directory, FileNames.Sanitize(request.Package));
+        }
+
+        // Each level made safe on its own, so a name can never lead out of the folder.
+        foreach (var level in (request.Subfolder ?? "").Split(['/', '\\'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (level.Trim('.', ' ').Length > 0)
+            {
+                directory = Path.Combine(directory, FileNames.Sanitize(level));
+            }
         }
         return directory;
     }

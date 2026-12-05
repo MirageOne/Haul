@@ -29,8 +29,16 @@ public static class LinkProbe
         ["audio/mpeg"] = ".mp3",
     };
 
-    public static async Task<ProbeResult> ProbeAsync(HttpClient http, Uri uri, CancellationToken cancellationToken)
+    public static async Task<ProbeResult> ProbeAsync(HttpClient http, Uri uri, CancellationToken cancellationToken,
+        IReadOnlyList<Downloads.IDownloadSource>? sources = null)
     {
+        if (Downloads.DownloadSources.For(uri, sources) is { } source)
+        {
+            // The site gives a temporary address and maybe encoded bytes: ask it, and keep the link as the address.
+            var info = await source.InspectAsync(http, uri, cancellationToken).ConfigureAwait(false);
+            return new ProbeResult(uri, FileNames.Sanitize(info.FileName, uri.Host), info.Size, info.Size > 0, null);
+        }
+
         // A one-byte range request tells us the size and whether ranges work in a single round trip,
         // and works on servers that reject HEAD.
         using var request = new HttpRequestMessage(HttpMethod.Get, uri);

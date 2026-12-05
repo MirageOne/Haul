@@ -32,7 +32,7 @@ public sealed class PermanentDownloadException(string message, Exception? inner 
 /// saved segment table. Idle connections split the largest remaining piece, so a file keeps every
 /// connection busy until the end instead of waiting on its slowest piece.
 /// </summary>
-public sealed class SegmentedDownloader(HttpClient http, BandwidthLimiter limiter)
+public sealed class SegmentedDownloader(HttpClient http, BandwidthLimiter limiter, IReadOnlyList<IDownloadSource>? sources = null)
 {
     private sealed class RangeNotHonoredException : Exception;
 
@@ -78,6 +78,12 @@ public sealed class SegmentedDownloader(HttpClient http, BandwidthLimiter limite
             await TransferAsync(item, options, cancellationToken).ConfigureAwait(false);
         }
 
+        if (item.SourceCheck is { } check)
+        {
+            item.Status = DownloadStatus.Verifying;
+            await VerifySourceAsync(item, check, cancellationToken).ConfigureAwait(false);
+        }
+
         if (!string.IsNullOrWhiteSpace(item.ExpectedHash))
         {
             item.Status = DownloadStatus.Verifying;
@@ -92,6 +98,30 @@ public sealed class SegmentedDownloader(HttpClient http, BandwidthLimiter limite
 
     private async Task ProbeAsync(DownloadItem item, CancellationToken cancellationToken)
     {
+        var link = new Uri(item.Url);
+        item.Decoder = null;
+        item.SourceCheck = null;
+        if (DownloadSources.For(link, sources) is { } source)
+        {
+            // A fresh address every run (the site's expire), and how to decode what comes from it.
+            SourceTarget target;
+            try
+            {
+                target = await source.OpenAsync(http, link, cancellationToken).ConfigureAwait(false);
+            }
+            catch (SourceException ex)
+            {
+                throw ex.Permanent ? new PermanentDownloadException(ex.Message, ex) : new IOException(ex.Message, ex);
+            }
+
+            item.ResolvedUrl = target.DirectUrl.AbsoluteUri;
+            item.TotalBytes = target.Size;
+            item.SupportsRanges = target.Size > 0;
+            item.Decoder = target.Decoder;
+            item.SourceCheck = target.Verify;
+            return;
+        }
+
         ProbeResult probe;
         try
         {
@@ -369,6 +399,7 @@ public sealed class SegmentedDownloader(HttpClient http, BandwidthLimiter limite
 
                 await limiter.WaitAsync(count, cancellationToken).ConfigureAwait(false);
                 await item.Limiter.WaitAsync(count, cancellationToken).ConfigureAwait(false);
+                item.Decoder?.Decode(segment.Position, buffer.AsSpan(0, count));
                 await RandomAccess.WriteAsync(handle, buffer.AsMemory(0, count), segment.Position, cancellationToken).ConfigureAwait(false);
                 segment.AddDownloaded(count);
 
@@ -402,6 +433,22 @@ public sealed class SegmentedDownloader(HttpClient http, BandwidthLimiter limite
         item.VerifyMessage = $"{name} matches the site's checksum";
     }
 
+    private static async Task VerifySourceAsync(DownloadItem item, Func<string, IProgress<double>?, CancellationToken, Task<string>> check,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            item.VerifyMessage = await check(item.PartPath, new Progress(p => item.VerifyProgress = p), cancellationToken).ConfigureAwait(false);
+            item.Verification = VerifyState.Passed;
+        }
+        catch (InvalidDataException ex)
+        {
+            item.Verification = VerifyState.Failed;
+            item.VerifyMessage = ex.Message;
+            throw new PermanentDownloadException(ex.Message, ex);
+        }
+    }
+
     private sealed class Progress(Action<double> report) : IProgress<double>
     {
         public void Report(double value) => report(value);
@@ -417,12 +464,13 @@ public sealed class SegmentedDownloader(HttpClient http, BandwidthLimiter limite
 
     private static bool IsPermanent(HttpStatusCode? status) => status is HttpStatusCode.NotFound or HttpStatusCode.Gone
         or HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized or HttpStatusCode.BadRequest
-        or HttpStatusCode.MethodNotAllowed or HttpStatusCode.UnavailableForLegalReasons;
+        or HttpStatusCode.MethodNotAllowed or HttpStatusCode.UnavailableForLegalReasons or (HttpStatusCode)509;
 
     private static string DescribeStatus(HttpStatusCode? status) => status switch
     {
         HttpStatusCode.NotFound or HttpStatusCode.Gone => "The file is no longer available (it was moved or deleted).",
         HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized => "The server refused access to this file. The link may have expired.",
+        (HttpStatusCode)509 => "The site's download quota is used up for now. Try again later.",
         _ => $"The server refused the request ({(int?)status} {status}).",
     };
 }

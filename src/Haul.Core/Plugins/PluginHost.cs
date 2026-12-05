@@ -116,6 +116,7 @@ public static class BuiltInPlugins
     [
         new GitHubPlugin(),
         new CloudSharePlugin(),
+        new Mega.MegaPlugin(),
     ];
 
     public static IReadOnlyList<IPagePlugin> Page() =>

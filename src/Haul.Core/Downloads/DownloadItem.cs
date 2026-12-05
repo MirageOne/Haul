@@ -158,6 +158,12 @@ public sealed class DownloadItem
 
     public List<DownloadSegment> Segments { get; set; } = [];
 
+    /// <summary>Decodes what arrives (MEGA decrypts); set each run by the link's download source, never saved.</summary>
+    internal IStreamDecoder? Decoder { get; set; }
+
+    /// <summary>The download source's check of the finished file; set each run, never saved.</summary>
+    internal Func<string, IProgress<double>?, CancellationToken, Task<string>>? SourceCheck { get; set; }
+
     /// <summary>Where unpacking this archive (or the set of parts it belongs to) stands.</summary>
     public ExtractState Extraction { get; set; }
 

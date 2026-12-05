@@ -140,6 +140,7 @@ public sealed partial class LinkRowViewModel : ObservableObject
         SupportsRanges = Probe?.SupportsRanges ?? false,
         ResolvedUrl = Probe?.FinalUri?.AbsoluteUri,
         ExpectedHash = ExpectedHash,
+        Subfolder = Hint?.Folder,
         Password = Password,
         Start = start,
     };
@@ -331,6 +332,7 @@ public sealed partial class LinkGrabberViewModel : ObservableObject
             var reason = ex switch
             {
                 HttpRequestException { StatusCode: { } code } => $"Offline ({(int)code})",
+                SourceException source => source.Message,
                 OperationCanceledException => "No response",
                 _ => "Unreachable",
             };

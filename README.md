@@ -163,13 +163,13 @@ Make a portable single-file `Haul.exe` (in `artifacts\`):
 .\publish.ps1
 ```
 
-Release a new version, which installed copies of Haul then offer to update to (sets the version, runs the tests,
-builds, tags `v<version>`, pushes and creates the GitHub release with the exe and its `.sha256`; a GitHub Actions
-workflow then adds the setup to the release):
+Release a new version, which installed copies of Haul then offer to update to. The script sets the version, saves
+the notes in `release-notes\`, runs the tests, commits, tags `v<version>` and pushes; GitHub Actions then builds the
+exe and its `.sha256`, publishes the release with them and adds the setup. No token is needed, only your usual git
+sign-in:
 
 ```powershell
-$env:GITHUB_TOKEN = "<token that can create releases>"
-.\tools\release.ps1 -Version 1.1.0 -Notes "What's new"
+.\tools\release.ps1 -Version 1.1.0 -NotesFile notes.md
 ```
 
 ## Layout
@@ -180,9 +180,11 @@ $env:GITHUB_TOKEN = "<token that can create releases>"
 | `src/Haul.App` | WinUI 3 app: Downloads, Link grabber and Settings pages, view models, clipboard and notification services |
 | `tests/Haul.Core.Tests` | Engine tests against an in-memory HTTP server that can drop connections, refuse ranges and limit connections |
 | `browser-extension` | The Edge / Chrome / Firefox extension (Manifest V3), embedded into Haul at build time |
-| `tools/release.ps1` | Publishes a version as a GitHub release (what the updater installs) |
+| `tools/release.ps1` | Starts a release: sets the version and notes, tags and pushes |
+| `.github/workflows/release.yml` | Builds and publishes each tagged version as a GitHub release (what the updater installs) |
+| `release-notes/` | Each version's release notes |
 | `installer/Haul.iss` | The Inno Setup script for the setup |
-| `.github/workflows/installer.yml` | Builds the setup from each release's exe and attaches it to the release |
+| `.github/workflows/installer.yml` | Builds the setup from a release's exe and attaches it to the release |
 | `tools/make-icon.ps1` | Regenerates the app and extension icons |
 
 ## Not yet included

@@ -1,6 +1,7 @@
 # Adds a setup (Haul-<version>-x64-Setup.exe and its .sha256) to every published release. It packages the
 # release's own portable Haul.exe, after checking it against the release's checksum, so both downloads hold
-# the same program. Run it by hand (Actions > Installer > Run workflow) to add a setup to an older release.
+# the same program. The Release workflow runs it after publishing; run it by hand (Actions > Installer > Run
+# workflow) to add a setup to an older release.
 name: Installer
 
 on:
@@ -10,6 +11,11 @@ on:
     inputs:
       tag:
         description: The release to add a setup to, e.g. v1.0.0
+        required: true
+  workflow_call:
+    inputs:
+      tag:
+        type: string
         required: true
 
 permissions:
@@ -33,7 +39,7 @@ jobs:
           if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "$env:TAG isn't a version tag." }
           "VERSION=$version" >> $env:GITHUB_ENV
           New-Item -ItemType Directory -Force release | Out-Null
-          # release.ps1 publishes once the files are up, but a release made another way may still be uploading them.
+          # The Release workflow publishes once the files are up, but a release made another way may still be uploading them.
           for ($i = 1; ; $i++) {
             gh release download $env:TAG --repo $env:GITHUB_REPOSITORY --dir release --clobber --pattern "Haul-$version-x64.exe" --pattern "Haul-$version-x64.exe.sha256"
             if (-not $LASTEXITCODE -and (Test-Path "release\Haul-$version-x64.exe.sha256")) { break }

@@ -1,0 +1,70 @@
+# Publishes a release when a version tag (v1.2.3) is pushed: runs the tests, builds the portable
+# Haul-<version>-x64.exe with its .sha256 (what the updater installs), creates the GitHub release with them,
+# then adds the setup. tools/release.ps1 sets the version, writes the notes and pushes the tag.
+# It uses the workflow's own GitHub token, so no personal token is needed anywhere.
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref_name }}
+
+jobs:
+  release:
+    runs-on: windows-latest
+    env:
+      TAG: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Check the version
+        run: |
+          $version = $env:TAG -replace '^v', ''
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "$env:TAG isn't a version tag." }
+          $props = ([xml](Get-Content Directory.Build.props)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+          if ($props -ne $version) { throw "The tag says $version but Directory.Build.props says $props. Use tools/release.ps1." }
+          "VERSION=$version" >> $env:GITHUB_ENV
+
+      - name: Test and build
+        run: |
+          ./publish.ps1 -Arch x64
+          $exe = "artifacts\Haul-$env:VERSION-x64.exe"
+          $hash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          Set-Content "$exe.sha256" "$hash  $(Split-Path $exe -Leaf)" -NoNewline -Encoding ascii
+          Write-Host "$(Split-Path $exe -Leaf): $hash"
+
+      - name: Publish the release
+        run: |
+          $notes = "release-notes\$env:VERSION.md"
+          if (-not (Test-Path $notes)) { Set-Content $notes "Haul $env:VERSION" -Encoding utf8 }
+          $files = "artifacts\Haul-$env:VERSION-x64.exe", "artifacts\Haul-$env:VERSION-x64.exe.sha256"
+          # Made as a draft and published once its files are up, so the updater never sees a release without them.
+          gh release view $env:TAG --repo $env:GITHUB_REPOSITORY *> $null
+          if ($LASTEXITCODE) {
+            gh release create $env:TAG --repo $env:GITHUB_REPOSITORY --draft --verify-tag --title "Haul $env:VERSION" --notes-file $notes @files
+          } else {
+            gh release upload $env:TAG --repo $env:GITHUB_REPOSITORY --clobber @files  # a re-run
+          }
+          if ($LASTEXITCODE) { throw "Couldn't create the release." }
+          gh release edit $env:TAG --repo $env:GITHUB_REPOSITORY --draft=false --latest
+          if ($LASTEXITCODE) { throw "Couldn't publish the release." }
+
+  # A release made with the workflow's token doesn't start other workflows, so the setup is built from here.
+  installer:
+    needs: release
+    uses: ./.github/workflows/installer.yml
+    with:
+      tag: ${{ github.ref_name }}

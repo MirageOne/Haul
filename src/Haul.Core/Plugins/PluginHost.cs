@@ -123,6 +123,8 @@ public static class BuiltInPlugins
         new CodeHosts.GiteaPlugin(),
         new CodeHosts.BitbucketPlugin(),
         new CodeHosts.SourceForgePlugin(),
+        new HuggingFacePlugin(),
+        new InternetArchivePlugin(),
         new MetalinkPlugin(),
     ];
 

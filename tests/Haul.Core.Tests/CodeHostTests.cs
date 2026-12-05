@@ -237,19 +237,4 @@ public sealed class CodeHostTests
             """));
         return $"""<?xml version="1.0" encoding="utf-8"?><rss xmlns:media="http://video.search.yahoo.com/mrss/" version="2.0"><channel><title>Tool</title>{items}</channel></rss>""";
     }
-
-    /// <summary>Answers set addresses; everything else is 404.</summary>
-    private sealed class FakeSite : HttpMessageHandler
-    {
-        private readonly Dictionary<string, (HttpStatusCode Status, string Body, string Type)> _answers = [];
-
-        public void Json(string url, string json) => Add(url, HttpStatusCode.OK, json, "application/json");
-
-        public void Add(string url, HttpStatusCode status, string body, string type) => _answers[new Uri(url).AbsoluteUri] = (status, body, type);
-
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(_answers.TryGetValue(request.RequestUri!.AbsoluteUri, out var answer)
-                ? new HttpResponseMessage(answer.Status) { Content = new StringContent(answer.Body, Encoding.UTF8, answer.Type) }
-                : new HttpResponseMessage(HttpStatusCode.NotFound) { Content = new StringContent("""{"message":"404 Not Found"}""") });
-    }
 }

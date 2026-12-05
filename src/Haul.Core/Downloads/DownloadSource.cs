@@ -39,7 +39,7 @@ public interface IStreamDecoder
 }
 
 /// <summary>A download source couldn't give the file; the message is shown to the user.</summary>
-public sealed class SourceException(string message, bool permanent, Exception? inner = null) : Exception(message, inner)
+public class SourceException(string message, bool permanent, Exception? inner = null) : Exception(message, inner)
 {
     /// <summary>Trying again later won't help (the file is gone, the link is wrong…).</summary>
     public bool Permanent { get; } = permanent;
@@ -47,7 +47,7 @@ public sealed class SourceException(string message, bool permanent, Exception? i
 
 public static class DownloadSources
 {
-    public static IReadOnlyList<IDownloadSource> BuiltIn { get; } = [new MegaSource()];
+    public static IReadOnlyList<IDownloadSource> BuiltIn { get; } = [new MegaSource(), new Plugins.OneDrive.OneDriveSource()];
 
     public static IDownloadSource? For(Uri link, IReadOnlyList<IDownloadSource>? sources = null) =>
         (sources ?? BuiltIn).FirstOrDefault(s => s.CanHandle(link));

@@ -41,6 +41,11 @@ JDownloader's workflow (link grabber → queue → post-processing) and reimagin
 - **MEGA.** File and folder links (a folder keeps its subfolders). Haul decrypts each file as it downloads, over
   several connections and resumably, with the key in the link (which never leaves your PC), then checks it against
   MEGA's own checksum. MEGA's free transfer quota still applies; Haul says so when it's used up.
+- **OneDrive and SharePoint.** OneDrive share links (`1drv.ms`, `onedrive.live.com`; a folder becomes its files, in
+  their subfolders, checked against OneDrive's checksums) and SharePoint / OneDrive for work or school links shared
+  with "Anyone with the link". Personal links are read the way OneDrive's own page reads them for a visitor who isn't
+  signed in, through a service Microsoft doesn't document, so a change on Microsoft's side can break them until Haul
+  is updated.
 - **Accounts.** Add a token or user name and password for a site (e.g. a GitHub token for private repos and higher
   limits). Secrets are encrypted with Windows DPAPI, sent only over HTTPS, and never follow a redirect to another site.
 - **Reliable connecting.** When a site has several addresses and some are unreachable from your network, Haul tries the
@@ -154,7 +159,7 @@ $env:GITHUB_TOKEN = "<token that can create releases>"
 
 | Path | What's there |
 | --- | --- |
-| `src/Haul.Core` | UI-free engine: `SegmentedDownloader`, `DownloadManager` (queue, retries, persistence, extraction), `FastConnect`, `LinkExtractor`, `LinkProbe`, `Archives/` (`ArchiveExtractor`, `ArchiveNames`, `PasswordStore`), `Checksums/` (`ChecksumFile`, `FileHash`), `Plugins/` (`ILinkPlugin`, `IPagePlugin`, built-ins, `Mega/`), `Downloads/DownloadSource` (sites whose addresses expire or whose files need decoding), `Accounts/`, `Remote/` (`MiniHttpServer`, `RemoteControl`, the phone page), `Scripts/` (`ScriptRunner`), `Updates/` (`Updater`), settings |
+| `src/Haul.Core` | UI-free engine: `SegmentedDownloader`, `DownloadManager` (queue, retries, persistence, extraction), `FastConnect`, `LinkExtractor`, `LinkProbe`, `Archives/` (`ArchiveExtractor`, `ArchiveNames`, `PasswordStore`), `Checksums/` (`ChecksumFile`, `FileHash`), `Plugins/` (`ILinkPlugin`, `IPagePlugin`, built-ins, `Mega/`, `OneDrive/`), `Downloads/DownloadSource` (sites whose addresses expire or whose files need decoding), `Accounts/`, `Remote/` (`MiniHttpServer`, `RemoteControl`, the phone page), `Scripts/` (`ScriptRunner`), `Updates/` (`Updater`), settings |
 | `src/Haul.App` | WinUI 3 app: Downloads, Link grabber and Settings pages, view models, clipboard and notification services |
 | `tests/Haul.Core.Tests` | Engine tests against an in-memory HTTP server that can drop connections, refuse ranges and limit connections |
 | `browser-extension` | The Edge / Chrome / Firefox extension (Manifest V3), embedded into Haul at build time |

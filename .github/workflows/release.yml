@@ -38,9 +38,29 @@ jobs:
           if ($props -ne $version) { throw "The tag says $version but Directory.Build.props says $props. Use tools/release.ps1." }
           "VERSION=$version" >> $env:GITHUB_ENV
 
-      - name: Test and build
+      # Each step reports what failed as an annotation, which the run's summary shows to anyone.
+      - name: Test
         run: |
-          ./publish.ps1 -Arch x64
+          dotnet test tests/Haul.Core.Tests -c Release --nologo 2>&1 | Tee-Object test.log
+          if ($LASTEXITCODE) {
+            $lines = Get-Content test.log | Where-Object { $_ -match '^\s*(Failed |Error Message|Assert\.| error )|Exception' } | Select-Object -First 40
+            if (-not $lines) { $lines = Get-Content test.log -Tail 40 }
+            $text = ($lines -join "`n").Replace('%', '%25').Replace("`r", '').Replace("`n", '%0A')
+            Write-Host "::error title=Tests failed::$text"
+            exit 1
+          }
+
+      - name: Build
+        run: |
+          # publish.ps1 throws on failure, which would end the step before the error is reported.
+          try { ./publish.ps1 -Arch x64 -SkipTests 2>&1 | Tee-Object build.log } catch { "$_" | Add-Content build.log }
+          if (-not (Test-Path "artifacts\Haul-$env:VERSION-x64.exe")) {
+            $lines = Get-Content build.log | Where-Object { $_ -match ' error |failed|Exception' -and $_ -notmatch 'CA1416' } | Select-Object -First 40
+            if (-not $lines) { $lines = Get-Content build.log -Tail 40 }
+            $text = ($lines -join "`n").Replace('%', '%25').Replace("`r", '').Replace("`n", '%0A')
+            Write-Host "::error title=Build failed::$text"
+            exit 1
+          }
           $exe = "artifacts\Haul-$env:VERSION-x64.exe"
           $hash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
           Set-Content "$exe.sha256" "$hash  $(Split-Path $exe -Leaf)" -NoNewline -Encoding ascii

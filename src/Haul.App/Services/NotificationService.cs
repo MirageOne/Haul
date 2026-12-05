@@ -76,6 +76,32 @@ public static class NotificationService
                 .AddText(message)
                 .AddText("Check the script in Settings > Event scripts."));
 
+        AppServices.Downloads.Converted += (_, item) =>
+        {
+            var output = item.ConvertedTo ?? item.FullPath;
+            if (AppServices.Settings.Current.NotifyOnComplete)
+            {
+                Show(new AppNotificationBuilder()
+                    .AddArgument("path", output)
+                    .AddText("Converted")
+                    .AddText(Path.GetFileName(output))
+                    .AddButton(new AppNotificationButton("Open").AddArgument("action", "open").AddArgument("path", output))
+                    .AddButton(new AppNotificationButton("Show in folder").AddArgument("action", "folder").AddArgument("path", output)));
+            }
+        };
+
+        AppServices.Downloads.ConversionFailed += (_, item) =>
+        {
+            if (AppServices.Settings.Current.NotifyOnComplete)
+            {
+                Show(new AppNotificationBuilder()
+                    .AddArgument("path", item.FullPath)
+                    .AddText("Couldn't convert")
+                    .AddText(item.FileName)
+                    .AddText(item.ConvertMessage ?? ""));
+            }
+        };
+
         AppServices.Downloads.ExtractionFailed += (_, item) =>
         {
             var needsPassword = item.Extraction == ExtractState.NeedsPassword;

@@ -763,6 +763,7 @@ public sealed partial class SettingsPage : Page
         KeepAwakeToggle.IsOn = s.KeepAwake;
         ThemeBox.SelectedIndex = (int)s.Theme;
         VideoQualityBox.SelectedIndex = (int)s.VideoQuality;
+        ConvertVideosToggle.IsOn = s.ConvertVideosToMp4;
 
         var version = Assembly.GetExecutingAssembly().GetName().Version;
         VersionText.Text = $"Haul {version?.ToString(3)}";
@@ -789,6 +790,7 @@ public sealed partial class SettingsPage : Page
             s.CloseToTray = TrayToggle.IsOn;
             s.NotifyOnComplete = NotifyToggle.IsOn;
             s.KeepAwake = KeepAwakeToggle.IsOn;
+            s.ConvertVideosToMp4 = ConvertVideosToggle.IsOn;
         });
     }
 

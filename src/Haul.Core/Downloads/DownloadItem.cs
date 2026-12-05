@@ -32,6 +32,19 @@ public enum ExtractState
     Failed,
 }
 
+/// <summary>Where converting a finished video or song (with FFmpeg) stands.</summary>
+public enum ConvertState
+{
+    None,
+
+    /// <summary>Converting, or waiting for another conversion to finish.</summary>
+    Converting,
+
+    Converted,
+
+    Failed,
+}
+
 /// <summary>Whether a finished download was checked against a checksum.</summary>
 public enum VerifyState
 {
@@ -175,6 +188,19 @@ public sealed class DownloadItem
 
     /// <summary>The extracted file or folder.</summary>
     public string? ExtractedTo { get; set; }
+
+    /// <summary>Where converting the finished file stands.</summary>
+    public ConvertState Conversion { get; set; }
+
+    /// <summary>Why converting failed, or what it did.</summary>
+    public string? ConvertMessage { get; set; }
+
+    /// <summary>The converted copy (when the original was kept).</summary>
+    public string? ConvertedTo { get; set; }
+
+    /// <summary>0..1 while <see cref="Conversion"/> is <see cref="ConvertState.Converting"/>.</summary>
+    [JsonIgnore]
+    public double ConvertProgress { get; internal set; }
 
     /// <summary>Whether the finished file matched its checksum (from the site or a checksum file).</summary>
     public VerifyState Verification { get; set; }

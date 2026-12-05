@@ -101,6 +101,9 @@ public sealed class HaulSettings
     /// <summary>The quality video downloads aim for.</summary>
     public VideoQuality VideoQuality { get; set; } = VideoQuality.P1080;
 
+    /// <summary>Whether video-site downloads that aren't H.264/AAC MP4 are converted to it (with FFmpeg) when they finish.</summary>
+    public bool ConvertVideosToMp4 { get; set; }
+
     /// <summary>Times to start or pause downloads, or change the speed limit.</summary>
     public List<ScheduleRule> Schedule { get; set; } = [];
 

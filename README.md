@@ -68,6 +68,10 @@ JDownloader's workflow (link grabber → queue → post-processing) and reimagin
   sound streams sites send for the best qualities) from their GitHub releases, checks them against their published
   checksums, and keeps yt-dlp up to date; a yt-dlp or FFmpeg on the PATH is used too. When a site asks for a sign-in
   to prove you're not a bot, Haul says so rather than getting around it.
+- **Convert videos and songs.** Right-click any finished video or song > Convert, with FFmpeg: an MP4 that plays
+  everywhere (H.264 and AAC, copying the streams that already fit and re-encoding only the rest), a smaller 720p MP4,
+  or just the sound as MP3 or M4A. The copy goes beside the original, one conversion at a time, with progress in the
+  list. Optionally, video-site downloads that come as VP9 or AV1 are converted to MP4 by themselves when they finish.
 - **Metalink.** A link to a `.meta4` or `.metalink` file (or the file itself, opened or dropped) becomes the files it
   lists, each with all its mirrors, best first, and checked against its checksum once downloaded.
 - **Accounts.** Add a token or user name and password for a site (e.g. a GitHub token for private repos and higher
@@ -183,7 +187,7 @@ sign-in:
 
 | Path | What's there |
 | --- | --- |
-| `src/Haul.Core` | UI-free engine: `SegmentedDownloader`, `DownloadManager` (queue, retries, persistence, extraction), `FastConnect`, `LinkExtractor`, `LinkProbe`, `Links/` (`LinkFiles`, `Metalink`), `Archives/` (`ArchiveExtractor`, `ArchiveNames`, `PasswordStore`), `Checksums/` (`ChecksumFile`, `FileHash`), `Plugins/` (`ILinkPlugin`, `IPagePlugin`, built-ins incl. `MetalinkPlugin`, `HuggingFacePlugin`, `InternetArchivePlugin`, `Mega/`, `OneDrive/`, `MediaFire/`, `CodeHosts/` for GitLab, Gitea, Bitbucket and SourceForge), `Downloads/DownloadSource` (sites whose addresses expire or whose files need decoding), `Downloads/DownloadRunner` (downloads a helper program runs), `Video/` (yt-dlp: `VideoTools`, `VideoPlugin`, `YtDlpRunner`), `Accounts/`, `Remote/` (`MiniHttpServer`, `RemoteControl`, the phone page), `Scripts/` (`ScriptRunner`), `Updates/` (`Updater`), settings |
+| `src/Haul.Core` | UI-free engine: `SegmentedDownloader`, `DownloadManager` (queue, retries, persistence, extraction), `FastConnect`, `LinkExtractor`, `LinkProbe`, `Links/` (`LinkFiles`, `Metalink`), `Archives/` (`ArchiveExtractor`, `ArchiveNames`, `PasswordStore`), `Checksums/` (`ChecksumFile`, `FileHash`), `Plugins/` (`ILinkPlugin`, `IPagePlugin`, built-ins incl. `MetalinkPlugin`, `HuggingFacePlugin`, `InternetArchivePlugin`, `Mega/`, `OneDrive/`, `MediaFire/`, `CodeHosts/` for GitLab, Gitea, Bitbucket and SourceForge), `Downloads/DownloadSource` (sites whose addresses expire or whose files need decoding), `Downloads/DownloadRunner` (downloads a helper program runs), `Video/` (yt-dlp: `VideoTools`, `VideoPlugin`, `YtDlpRunner`; FFmpeg: `Converter`), `Accounts/`, `Remote/` (`MiniHttpServer`, `RemoteControl`, the phone page), `Scripts/` (`ScriptRunner`), `Updates/` (`Updater`), settings |
 | `src/Haul.App` | WinUI 3 app: Downloads, Link grabber and Settings pages, view models, clipboard and notification services |
 | `tests/Haul.Core.Tests` | Engine tests against an in-memory HTTP server that can drop connections, refuse ranges and limit connections |
 | `browser-extension` | The Edge / Chrome / Firefox extension (Manifest V3), embedded into Haul at build time |

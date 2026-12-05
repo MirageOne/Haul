@@ -104,9 +104,11 @@ public sealed partial class DownloadItemViewModel : ObservableObject
         var verification = status == DownloadStatus.Completed ? item.Verification : VerifyState.None;
         var checking = verification == VerifyState.Checking;
         var damaged = verification == VerifyState.Failed;
+        var conversion = status == DownloadStatus.Completed ? item.Conversion : ConvertState.None;
+        var converting = conversion == ConvertState.Converting;
 
         IsCompleted = status == DownloadStatus.Completed;
-        ShowProgress = !IsCompleted || extracting || checking;
+        ShowProgress = !IsCompleted || extracting || checking || converting;
         IsDamaged = damaged;
         NeedsPassword = extraction == ExtractState.NeedsPassword;
         IsPaused = status is DownloadStatus.Paused or DownloadStatus.Queued;
@@ -123,6 +125,11 @@ public sealed partial class DownloadItemViewModel : ObservableObject
         {
             IsIndeterminate = item.VerifyProgress <= 0;
             Percent = item.VerifyProgress * 100;
+        }
+        if (converting)
+        {
+            IsIndeterminate = item.ConvertProgress <= 0;
+            Percent = item.ConvertProgress * 100;
         }
         CanPause = status is DownloadStatus.Queued or DownloadStatus.Connecting or DownloadStatus.Downloading;
         CanResume = status is DownloadStatus.Paused or DownloadStatus.Failed;
@@ -143,6 +150,10 @@ public sealed partial class DownloadItemViewModel : ObservableObject
             DownloadStatus.Extracting => "Extracting…",
             DownloadStatus.Completed when checking => item.VerifyProgress > 0 ? $"Checking {item.VerifyProgress:P0}" : "Checking file…",
             DownloadStatus.Completed when damaged => "Damaged",
+            DownloadStatus.Completed when converting => item.ConvertMessage is { } waiting ? waiting
+                : item.ConvertProgress > 0 ? $"Converting {item.ConvertProgress:P0}" : "Converting…",
+            DownloadStatus.Completed when extraction == ExtractState.None && conversion == ConvertState.Failed => "Couldn't convert",
+            DownloadStatus.Completed when extraction == ExtractState.None && conversion == ConvertState.Converted => "Converted",
             DownloadStatus.Completed => extraction switch
             {
                 ExtractState.Waiting => "Waiting for parts",
@@ -176,6 +187,12 @@ public sealed partial class DownloadItemViewModel : ObservableObject
                 ? item.ExtractMessage!
             : extraction == ExtractState.Extracted && item.ExtractedTo is not null
                 ? "Extracted to " + Path.GetFileName(item.ExtractedTo)
+            : conversion == ConvertState.Failed && item.ConvertMessage is not null
+                ? item.ConvertMessage
+            : conversion == ConvertState.Converted && item.ConvertedTo is not null && item.ConvertedTo != item.FullPath
+                ? "Converted to " + Path.GetFileName(item.ConvertedTo)
+            : conversion == ConvertState.Converted && item.ConvertMessage is not null
+                ? item.ConvertMessage
             : (IsChild || string.IsNullOrEmpty(item.Package) || item.Package == Path.GetFileNameWithoutExtension(item.FileName)
                 ? Host + connections
                 : $"{item.Package} · {Host}{connections}")

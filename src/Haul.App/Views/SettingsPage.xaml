@@ -300,6 +300,22 @@
                 </Grid>
             </Border>
 
+            <Border Style="{StaticResource CardStyle}">
+                <Grid Style="{StaticResource RowGrid}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <FontIcon Glyph="&#xE8AB;" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="Make every video play everywhere" />
+                        <TextBlock Text="Converts video downloads that aren't H.264 MP4 (some sites only send VP9 or AV1) when they finish, replacing the original. Needs FFmpeg. Any finished video or song can also be converted from its right-click menu." Style="{StaticResource CaptionStyle}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <ToggleSwitch Grid.Column="2" x:Name="ConvertVideosToggle" OnContent="" OffContent="" MinWidth="0" Toggled="OnToggled" />
+                </Grid>
+            </Border>
+
             <TextBlock Text="Remote control" Style="{StaticResource SectionHeaderStyle}" />
 
             <Border Style="{StaticResource CardStyle}">

@@ -54,6 +54,7 @@ public static class AppServices
             Passwords, History)
         {
             Runners = [new YtDlpRunner(Videos, () => Settings.Current, Path.Combine(DataDirectory, "video-parts"))],
+            Converter = new Converter(Videos),
         };
         // The sites keep changing, so Haul's own yt-dlp is kept current (checked once a day).
         _ = Task.Run(() => Videos.UpdateIfDueAsync(Stopping.Token));

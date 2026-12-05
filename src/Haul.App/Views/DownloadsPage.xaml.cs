@@ -1,4 +1,5 @@
 using Haul.Core.Downloads;
+using Haul.Core.Video;
 using Haul.Services;
 using Haul.ViewModels;
 using Microsoft.UI.Xaml;
@@ -522,6 +523,10 @@ public sealed partial class DownloadsPage : Page
         {
             Add(menu, "Open extracted", "", () => ShellService.OpenFile(output));
         }
+        if (single is { Conversion: ConvertState.Converted, ConvertedTo: { } converted } && converted != single.FullPath && File.Exists(converted))
+        {
+            Add(menu, "Open converted", "\uE8E5", () => ShellService.OpenFile(converted));
+        }
         if (single is not null)
         {
             Add(menu, "Show in folder", "", () => ShellService.ShowInFolder(
@@ -531,6 +536,7 @@ public sealed partial class DownloadsPage : Page
         {
             Add(menu, archive.Extraction == ExtractState.Extracted ? "Extract again" : "Extract", "\uE7B8", () => Manager.Extract(archive));
         }
+        AddConvert(menu, items);
         var damaged = items.Where(i => i.Verification == VerifyState.Failed && !i.IsActive).ToList();
         if (damaged.Count > 0)
         {
@@ -592,6 +598,41 @@ public sealed partial class DownloadsPage : Page
         {
             menu.ShowAt(sender as FrameworkElement);
         }
+    }
+
+    /// <summary>"Convert" with what the selected videos or songs can become, and "Stop converting".</summary>
+    private void AddConvert(MenuFlyout menu, IReadOnlyList<DownloadItem> items)
+    {
+        var converting = items.Where(i => i.Status == DownloadStatus.Completed && i.Conversion == ConvertState.Converting).ToList();
+        if (converting.Count > 0)
+        {
+            Add(menu, "Stop converting", "", () => converting.ForEach(Manager.StopConverting));
+        }
+
+        var media = items.Where(i => i.Status == DownloadStatus.Completed && i.Conversion != ConvertState.Converting
+            && Converter.IsMedia(i.FileName) && File.Exists(i.FullPath)).ToList();
+        if (media.Count == 0)
+        {
+            return;
+        }
+
+        var sub = new MenuFlyoutSubItem { Text = "Convert", Icon = new FontIcon { Glyph = "" } };
+        if (Manager.Converter is not { IsAvailable: true })
+        {
+            sub.Items.Add(new MenuFlyoutItem { Text = "Needs FFmpeg: get it in Settings > Video sites", IsEnabled = false });
+        }
+        else
+        {
+            // What all of them can become (a song can't become a video).
+            var kinds = media.Select(i => Converter.KindsFor(i.FileName)).Aggregate((a, b) => [.. a.Intersect(b)]);
+            foreach (var kind in kinds)
+            {
+                var item = new MenuFlyoutItem { Text = Converter.Describe(kind) };
+                item.Click += (_, _) => media.ForEach(i => Manager.Convert(i, kind));
+                sub.Items.Add(item);
+            }
+        }
+        menu.Items.Add(sub);
     }
 
     private static void Add(MenuFlyout menu, string text, string glyph, Action action)

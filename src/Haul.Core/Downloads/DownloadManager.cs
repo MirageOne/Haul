@@ -3,6 +3,7 @@ using Haul.Core.Archives;
 using Haul.Core.Checksums;
 using Haul.Core.Settings;
 using Haul.Core.Util;
+using Haul.Core.Video;
 
 namespace Haul.Core.Downloads;
 
@@ -78,6 +79,10 @@ public sealed class DownloadManager : IAsyncDisposable
         }
     }
     private readonly SemaphoreSlim _extractGate = new(1, 1);
+    private readonly SemaphoreSlim _convertGate = new(1, 1);
+
+    /// <summary>Conversions running or waiting, to stop them (under _gate).</summary>
+    private readonly Dictionary<Guid, CancellationTokenSource> _converting = [];
 
     public DownloadManager(HttpClient http, DownloadStore store, Func<HaulSettings> settings, PasswordStore? passwords = null,
         HistoryStore? history = null, IReadOnlyList<IDownloadSource>? sources = null)
@@ -104,6 +109,15 @@ public sealed class DownloadManager : IAsyncDisposable
         TryDelete(item.PartPath);
         RunnerFor(item)?.DeletePartial(item);
     }
+
+    /// <summary>Converts finished videos and songs with FFmpeg; null when Haul has no converter.</summary>
+    public Converter? Converter { get; set; }
+
+    /// <summary>Raised on a worker thread when a file was converted.</summary>
+    public event EventHandler<DownloadItem>? Converted;
+
+    /// <summary>Raised on a worker thread when converting a file failed.</summary>
+    public event EventHandler<DownloadItem>? ConversionFailed;
 
     /// <summary>Passwords tried on encrypted archives.</summary>
     public PasswordStore Passwords { get; }
@@ -161,6 +175,12 @@ public sealed class DownloadManager : IAsyncDisposable
                 if (item.Extraction == ExtractState.Extracting)
                 {
                     item.Extraction = ExtractState.Waiting; // interrupted: start over
+                }
+                if (item.Conversion == ConvertState.Converting)
+                {
+                    // Interrupted: what it had written goes, the original is untouched.
+                    item.Conversion = ConvertState.None;
+                    TryDelete(ConvertTemporary(item));
                 }
                 if (item.Verification == VerifyState.Checking)
                 {
@@ -525,6 +545,11 @@ public sealed class DownloadManager : IAsyncDisposable
                 problems.Add($"{item.FileName}: still extracting.");
                 continue;
             }
+            if (item.Conversion == ConvertState.Converting)
+            {
+                problems.Add($"{item.FileName}: still converting.");
+                continue;
+            }
 
             try
             {
@@ -651,6 +676,10 @@ public sealed class DownloadManager : IAsyncDisposable
                 if (_running.TryGetValue(item.Id, out var cts))
                 {
                     cts.Cancel();
+                }
+                if (_converting.TryGetValue(item.Id, out var converting))
+                {
+                    converting.Cancel();
                 }
             }
         }
@@ -798,6 +827,10 @@ public sealed class DownloadManager : IAsyncDisposable
             {
                 Completed?.Invoke(this, item);
                 AfterDownload(item);
+                if (settings.ConvertVideosToMp4 && item.Handler == YtDlp.Handler && Converter.IsVideo(item.FileName))
+                {
+                    Convert(item, ConvertKind.Mp4, replace: true);
+                }
             }
             finally
             {
@@ -939,7 +972,8 @@ public sealed class DownloadManager : IAsyncDisposable
         lock (_gate)
         {
             return item.Status == DownloadStatus.Completed && !_settling.ContainsKey(item.Id)
-                && item.Verification != VerifyState.Checking && item.Extraction != ExtractState.Extracting;
+                && item.Verification != VerifyState.Checking && item.Extraction != ExtractState.Extracting
+                && item.Conversion != ConvertState.Converting;
         }
     }
 
@@ -1144,7 +1178,8 @@ public sealed class DownloadManager : IAsyncDisposable
     {
         lock (_gate)
         {
-            if (item.IsActive || item.Status == DownloadStatus.Queued || item.Verification == VerifyState.Checking || !_items.Contains(item))
+            if (item.IsActive || item.Status == DownloadStatus.Queued || item.Verification == VerifyState.Checking
+                || item.Conversion == ConvertState.Converting || !_items.Contains(item))
             {
                 return;
             }
@@ -1163,6 +1198,8 @@ public sealed class DownloadManager : IAsyncDisposable
             item.VerifyMessage = null;
             item.Extraction = ExtractState.None;
             item.ExtractMessage = null;
+            item.Conversion = ConvertState.None;
+            item.ConvertMessage = null;
         }
 
         MarkChanged();
@@ -1416,6 +1453,147 @@ public sealed class DownloadManager : IAsyncDisposable
         }
     }
 
+    /// <summary>Whether a finished download can be converted now (it's a video or song, and FFmpeg is there).</summary>
+    public bool CanConvert(DownloadItem item) =>
+        Converter is { IsAvailable: true } && item.Status == DownloadStatus.Completed && Converter.IsMedia(item.FileName)
+        && item.Conversion != ConvertState.Converting && item.Verification != VerifyState.Checking && File.Exists(item.FullPath);
+
+    /// <summary>Where a conversion writes until it's done (hidden, beside the file).</summary>
+    private static string ConvertTemporary(DownloadItem item) => Path.Combine(item.Directory, "." + item.Id.ToString("N") + ".haulconvert");
+
+    /// <summary>
+    /// Converts a finished video or song with FFmpeg, one at a time. The converted copy goes beside it; with
+    /// <paramref name="replace"/>, it takes the original's place and the item follows it.
+    /// </summary>
+    public void Convert(DownloadItem item, ConvertKind kind, bool replace = false)
+    {
+        CancellationTokenSource cts;
+        lock (_gate)
+        {
+            if (Converter is null || item.Status != DownloadStatus.Completed || item.Conversion == ConvertState.Converting
+                || _converting.ContainsKey(item.Id) || !_items.Contains(item))
+            {
+                return;
+            }
+            cts = CancellationTokenSource.CreateLinkedTokenSource(_shutdown.Token);
+            _converting[item.Id] = cts;
+            item.Conversion = ConvertState.Converting;
+            item.ConvertMessage = _convertGate.CurrentCount == 0 ? "Waiting to convert" : null;
+            item.ConvertProgress = 0;
+            Hold(item.Id); // until its Converted / ConversionFailed event is out
+        }
+
+        MarkChanged();
+        _ = Task.Run(() => ConvertItemAsync(item, kind, replace, cts));
+    }
+
+    /// <summary>Stops converting a file; the original stays as it was.</summary>
+    public void StopConverting(DownloadItem item)
+    {
+        lock (_gate)
+        {
+            if (_converting.TryGetValue(item.Id, out var cts))
+            {
+                cts.Cancel();
+            }
+        }
+    }
+
+    private async Task ConvertItemAsync(DownloadItem item, ConvertKind kind, bool replace, CancellationTokenSource cts)
+    {
+        var converter = Converter!;
+        var temporary = ConvertTemporary(item);
+        var raise = false;
+        try
+        {
+            await _convertGate.WaitAsync(cts.Token).ConfigureAwait(false);
+            try
+            {
+                var input = item.FullPath;
+                if (!File.Exists(input))
+                {
+                    throw new ConvertException("The file is no longer in the download folder.");
+                }
+                item.ConvertMessage = null;
+                MarkChanged();
+
+                var progress = new SyncProgress(p => item.ConvertProgress = p);
+                if (!await converter.ConvertAsync(input, kind, temporary, progress, cts.Token).ConfigureAwait(false))
+                {
+                    item.Conversion = replace ? ConvertState.None : ConvertState.Converted;
+                    item.ConvertMessage = replace ? null : "Already " + (kind is ConvertKind.Mp4 ? "an MP4 that plays everywhere" : "in that format") + "; nothing to convert.";
+                    item.ConvertedTo = replace ? item.ConvertedTo : input;
+                }
+                else
+                {
+                    var name = Converter.OutputName(item.FileName, kind);
+                    if (replace && Path.GetExtension(name).Equals(Path.GetExtension(input), StringComparison.OrdinalIgnoreCase))
+                    {
+                        File.Move(temporary, input, overwrite: true);
+                    }
+                    else
+                    {
+                        string target;
+                        lock (_gate)
+                        {
+                            target = Path.Combine(item.Directory, FileNames.MakeUnique(item.Directory, name, IsPathTaken));
+                        }
+                        File.Move(temporary, target);
+                        if (replace)
+                        {
+                            TryDelete(input);
+                            item.FileName = Path.GetFileName(target);
+                        }
+                        else
+                        {
+                            item.ConvertedTo = target;
+                        }
+                    }
+                    if (replace)
+                    {
+                        item.TotalBytes = new FileInfo(item.FullPath).Length;
+                    }
+                    item.Conversion = ConvertState.Converted;
+                    item.ConvertMessage = replace ? "Converted to " + Converter.Describe(kind) : null;
+                    raise = true;
+                }
+            }
+            finally
+            {
+                _convertGate.Release();
+            }
+
+            if (raise)
+            {
+                Converted?.Invoke(this, item);
+            }
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+            // Stopped, removed or shutting down: the original is as it was.
+            item.Conversion = ConvertState.None;
+            item.ConvertMessage = null;
+            TryDelete(temporary);
+        }
+        catch (Exception ex)
+        {
+            TryDelete(temporary);
+            item.Conversion = ConvertState.Failed;
+            item.ConvertMessage = ex is ConvertException ? ex.Message : "Converting failed: " + Describe(ex);
+            ConversionFailed?.Invoke(this, item);
+        }
+        finally
+        {
+            lock (_gate)
+            {
+                _converting.Remove(item.Id);
+                Release(item.Id);
+            }
+            cts.Dispose();
+            MarkChanged();
+        }
+    }
+
     private sealed class SyncProgress(Action<double> report) : IProgress<double>
     {
         public void Report(double value) => report(value);
@@ -1460,7 +1638,7 @@ public sealed class DownloadManager : IAsyncDisposable
         {
             lock (_gate)
             {
-                return _retriesPending > 0 || _extracting.Count > 0
+                return _retriesPending > 0 || _extracting.Count > 0 || _converting.Count > 0
                     || _items.Any(i => i.Status == DownloadStatus.Queued || i.IsActive || i.Verification == VerifyState.Checking);
             }
         }

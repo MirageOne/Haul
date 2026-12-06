@@ -28,12 +28,17 @@ public sealed partial class BrowserWindow : Window
     private readonly Button _forward = IconButton("", "Forward");
     private readonly Button _reload = IconButton("", "Reload");
     private readonly InfoBar _status = new() { IsOpen = false, Margin = new Thickness(12, 0, 12, 12) };
-    private readonly Uri _start;
+    private readonly Uri? _start;
+    private readonly CoreWebView2NewWindowRequestedEventArgs? _opener;
+    private readonly Windows.Foundation.Deferral? _openerDeferral;
     private Uri? _pendingWindow;
 
-    private BrowserWindow(Uri start)
+    /// <summary>Opens <paramref name="start"/>, or becomes the new window a page asked for (<paramref name="opener"/>).</summary>
+    private BrowserWindow(Uri? start, CoreWebView2NewWindowRequestedEventArgs? opener = null)
     {
         _start = start;
+        _opener = opener;
+        _openerDeferral = opener?.GetDeferral();
         Title = "Haul browser";
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico"));
         AppWindow.Resize(new SizeInt32(1180, 860));
@@ -118,6 +123,7 @@ public sealed partial class BrowserWindow : Window
         catch (Exception ex)
         {
             _environment = null;
+            _openerDeferral?.Complete();
             Show("The browser couldn't start",
                 $"Haul's browser window needs the Microsoft Edge WebView2 Runtime, which Windows 11 includes. ({ex.Message})",
                 InfoBarSeverity.Error);
@@ -136,7 +142,18 @@ public sealed partial class BrowserWindow : Window
         };
         core.NewWindowRequested += OnNewWindowRequested;
         core.DownloadStarting += OnDownloadStarting;
-        Navigate(_start);
+        if (_opener is not null)
+        {
+            // The page that asked keeps its link to this window (window.opener), as in a browser.
+            _address.Text = _opener.Uri;
+            _opener.NewWindow = core;
+            _opener.Handled = true;
+            _openerDeferral!.Complete();
+        }
+        else if (_start is not null)
+        {
+            Navigate(_start);
+        }
     }
 
     private void Navigate(Uri uri)
@@ -165,11 +182,18 @@ public sealed partial class BrowserWindow : Window
     }
 
     /// <summary>
-    /// Sites like these open ads in new windows, so nothing opens on its own: the user sees where the page wanted
-    /// to go and can open it here.
+    /// A new window the user's click asked for opens, as in a browser: these sites open an ad on the first click, and
+    /// some keep catching clicks until it opens, so blocking it would leave their buttons dead. A window the page
+    /// tries to open on its own doesn't: the user sees where it wanted to go and can open it here.
     /// </summary>
     private void OnNewWindowRequested(CoreWebView2 sender, CoreWebView2NewWindowRequestedEventArgs e)
     {
+        if (e.IsUserInitiated)
+        {
+            new BrowserWindow(null, e).Activate();
+            return;
+        }
+
         e.Handled = true;
         if (!Uri.TryCreate(e.Uri, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
         {

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Haul",
-  "version": "1.0.8",
+  "version": "1.0.9",
   "description": "Send links and downloads to Haul, the download manager for Windows.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsC/hRx87GvjHAXX8/2p6oigaASIkTGm9I3VgQTBUP5JLl8vEqH7FqYsn8KIbV/MTh3vt1mhD2tNYQUv/5oTDMfKKqrOLnT8sQegfzqFlTyHRKiWoJ9t5MMmWozoULKmx/5qCr0QjyAC6Hy7ONp2ohm+2+/46mXEyV2oe+kc8qUs+E3rQrcUWPn0dN76lCwcizDI+kud17fDAKnFpvp3N/wK57qvSL9bwSecEaYJl8vmSXhzUr+od/+Fqx9Neo6aNy455rP26QlKlo1mZNAgEKjvkiTvmCXpybGIIfFSsdpl739LqHxoCXw0XDwUJ83iFuhu5aXnlwYbG/OhK9XghTQIDAQAB",
   "icons": {

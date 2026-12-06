@@ -172,6 +172,25 @@ public sealed class DownloadItem
         set => Password = Archives.Secret.Unprotect(value);
     }
 
+    /// <summary>Cookies from Haul's browser window, when it handed this download over.</summary>
+    [JsonIgnore]
+    public List<SessionCookie>? Cookies { get; set; }
+
+    /// <summary>How <see cref="Cookies"/> are saved: encrypted for the current Windows user, like the password.</summary>
+    [JsonPropertyName("Cookies")]
+    public string? ProtectedCookies
+    {
+        get => Archives.Secret.Protect(BrowserSession.Serialize(Cookies));
+        set => Cookies = BrowserSession.Deserialize(Archives.Secret.Unprotect(value));
+    }
+
+    /// <summary>The page the download was started from, sent as its referrer; only for downloads from Haul's browser window.</summary>
+    public string? Referrer { get; set; }
+
+    /// <summary>True when it carries a browser window's session on.</summary>
+    [JsonIgnore]
+    public bool HasSession => Cookies is { Count: > 0 } || Referrer is not null;
+
     public List<DownloadSegment> Segments { get; set; } = [];
 
     /// <summary>Decodes what arrives (MEGA decrypts); set each run by the link's download source, never saved.</summary>

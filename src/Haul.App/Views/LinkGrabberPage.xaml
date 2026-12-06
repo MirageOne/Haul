@@ -162,6 +162,9 @@
                                     <Run Text="  " />
                                     <Run Text="{x:Bind SizeText, Mode=OneWay}" FontWeight="SemiBold" />
                                 </TextBlock>
+                                <HyperlinkButton Content="Open in Haul's browser" Padding="4,0" FontSize="12" Click="OnOpenInBrowser"
+                                                 Visibility="{x:Bind IsOffline, Mode=OneWay}"
+                                                 ToolTipService.ToolTip="Open the page in Haul's browser window: pass any check there and press Download, and Haul takes the download over" />
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" Spacing="6">
                             <FontIcon Glyph="&#xE8D7;" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"

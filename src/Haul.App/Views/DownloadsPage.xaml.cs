@@ -575,6 +575,12 @@ public sealed partial class DownloadsPage : Page
         {
             Add(menu, "Add mirror…", "\uE71B", () => _ = AddMirrorsAsync(single));
         }
+        if (single is { Status: DownloadStatus.Failed, Handler: null }
+            && Uri.TryCreate(single.Referrer ?? single.Url, UriKind.Absolute, out var page))
+        {
+            // The site may want a person on the page again: a fresh robot check, a new Download button.
+            Add(menu, "Open in Haul's browser", "\uE774", () => BrowserWindow.Open(page));
+        }
         Add(menu, "Move to package…", "\uE8F1", () => _ = MoveToPackageAsync(items));
         if (items.Any(DownloadManager.IsArchive))
         {

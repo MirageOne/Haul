@@ -74,6 +74,14 @@ public sealed partial class LinkGrabberPage : Page
         }
     }
 
+    private void OnOpenInBrowser(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is LinkRowViewModel row)
+        {
+            BrowserWindow.Open(row.Uri);
+        }
+    }
+
     private void OnSelectAll(object sender, RoutedEventArgs e) => ViewModel.SetAllChecked(true);
 
     private void OnSelectNone(object sender, RoutedEventArgs e) => ViewModel.SetAllChecked(false);

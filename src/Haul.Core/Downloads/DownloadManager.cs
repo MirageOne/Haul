@@ -37,6 +37,12 @@ public sealed record DownloadRequest(string Url)
     public IReadOnlyList<string> Mirrors { get; init; } = [];
 
     public bool Start { get; init; } = true;
+
+    /// <summary>Cookies from Haul's browser window, for a download it handed over.</summary>
+    public IReadOnlyList<SessionCookie>? Cookies { get; init; }
+
+    /// <summary>The page in Haul's browser window the download started from.</summary>
+    public string? Referrer { get; init; }
 }
 
 /// <summary>
@@ -228,6 +234,8 @@ public sealed class DownloadManager : IAsyncDisposable
                     Handler = request.Handler,
                     Password = string.IsNullOrEmpty(request.Password) ? null : request.Password,
                     Mirrors = CleanMirrors(uri.AbsoluteUri, [], request.Mirrors),
+                    Cookies = request.Cookies is { Count: > 0 } cookies ? [.. cookies] : null,
+                    Referrer = request.Referrer,
                     Status = request.Start ? DownloadStatus.Queued : DownloadStatus.Paused,
                 };
                 _items.Add(item);

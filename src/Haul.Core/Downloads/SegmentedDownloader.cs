@@ -42,7 +42,34 @@ public sealed class SegmentedDownloader(HttpClient http, BandwidthLimiter limite
         public TimeSpan? RetryAfter { get; } = retryAfter;
     }
 
+    private readonly HttpClient _shared = http;
+
+    /// <summary>The client each running download uses: the shared one, or one carrying its browser session.</summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, HttpClient> _clients = new();
+
+    private HttpClient ClientFor(DownloadItem item) => _clients.TryGetValue(item.Id, out var client) ? client : _shared;
+
     public async Task RunAsync(DownloadItem item, DownloadOptions options, CancellationToken cancellationToken)
+    {
+        if (!item.HasSession)
+        {
+            await RunCoreAsync(item, options, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        using var session = BrowserSession.CreateClient(item.Cookies ?? [], item.Referrer);
+        _clients[item.Id] = session;
+        try
+        {
+            await RunCoreAsync(item, options, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _clients.TryRemove(item.Id, out _);
+        }
+    }
+
+    private async Task RunCoreAsync(DownloadItem item, DownloadOptions options, CancellationToken cancellationToken)
     {
         item.Status = DownloadStatus.Connecting;
         item.Error = null;
@@ -107,7 +134,7 @@ public sealed class SegmentedDownloader(HttpClient http, BandwidthLimiter limite
             SourceTarget target;
             try
             {
-                target = await source.OpenAsync(http, link, cancellationToken).ConfigureAwait(false);
+                target = await source.OpenAsync(ClientFor(item), link, cancellationToken).ConfigureAwait(false);
             }
             catch (SourceException ex)
             {
@@ -125,7 +152,7 @@ public sealed class SegmentedDownloader(HttpClient http, BandwidthLimiter limite
         ProbeResult probe;
         try
         {
-            probe = await LinkProbe.ProbeAsync(http, new Uri(item.Url), cancellationToken).ConfigureAwait(false);
+            probe = await LinkProbe.ProbeAsync(ClientFor(item), new Uri(item.Url), cancellationToken).ConfigureAwait(false);
         }
         catch (HttpRequestException ex) when (IsPermanent(ex.StatusCode))
         {
@@ -334,7 +361,7 @@ public sealed class SegmentedDownloader(HttpClient http, BandwidthLimiter limite
             request.Headers.Range = new RangeHeaderValue(start, segment.End >= 0 ? segment.End : null);
         }
 
-        using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+        using var response = await ClientFor(item).SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
         if (item.SupportsRanges && response.StatusCode == HttpStatusCode.OK && start > 0)
         {
             throw new RangeNotHonoredException();

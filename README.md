@@ -56,6 +56,11 @@ JDownloader's workflow (link grabber → queue → post-processing) and reimagin
   Yandex's checksums are checked. Their download addresses expire, so Haul asks for a fresh one each time.
 - **GoFile.** Folder links, checked against GoFile's MD5. GoFile opens its API to premium accounts only, so add
   your GoFile API token as an account for gofile.io in Plugins.
+- **Datanodes, and any site that wants a person on the page.** Haul's browser window opens the page (Open in
+  Haul's browser, on a link the grabber couldn't check or a failed download). Wait out the countdown, pass the
+  robot check yourself and press the site's Download button: Haul takes the download over with that window's
+  cookies for the site, so it gets Haul's speed and resume. If the site only gives the file to the window, the
+  window downloads it itself, into your download folder. The window has its own profile, apart from your browsers.
 - **GitLab, Codeberg/Gitea/Forgejo and Bitbucket.** Like GitHub: a release page becomes its files (the latest
   release, or the tag's), a file view becomes the raw file, and a repository becomes a ZIP of its code (on GitLab a
   folder link too). Covers gitlab.com and public GitLab sites (GNOME, freedesktop.org, KDE, Debian, Arch, VideoLAN…),
@@ -195,7 +200,7 @@ sign-in:
 
 | Path | What's there |
 | --- | --- |
-| `src/Haul.Core` | UI-free engine: `SegmentedDownloader`, `DownloadManager` (queue, retries, persistence, extraction), `FastConnect`, `LinkExtractor`, `LinkProbe`, `Links/` (`LinkFiles`, `Metalink`), `Archives/` (`ArchiveExtractor`, `ArchiveNames`, `PasswordStore`), `Checksums/` (`ChecksumFile`, `FileHash`), `Plugins/` (`ILinkPlugin`, `IPagePlugin`, built-ins incl. `MetalinkPlugin`, `HuggingFacePlugin`, `InternetArchivePlugin`, `Mega/`, `OneDrive/`, `MediaFire/`, `FileHosts/` for PixelDrain, GoFile, pCloud and Yandex Disk, `CodeHosts/` for GitLab, Gitea, Bitbucket and SourceForge), `Downloads/DownloadSource` (sites whose addresses expire or whose files need decoding), `Downloads/DownloadRunner` (downloads a helper program runs), `Browser/` (`NativeHost`, `BridgePipe`, `NativeHostRegistration`, `BrowserExtension`, Click'n'Load), `Video/` (yt-dlp: `VideoTools`, `VideoPlugin`, `YtDlpRunner`; FFmpeg: `Converter`), `Accounts/`, `Remote/` (`MiniHttpServer`, `RemoteControl`, the phone page), `Scripts/` (`ScriptRunner`), `Updates/` (`Updater`), settings |
+| `src/Haul.Core` | UI-free engine: `SegmentedDownloader`, `DownloadManager` (queue, retries, persistence, extraction), `FastConnect`, `LinkExtractor`, `LinkProbe`, `Links/` (`LinkFiles`, `Metalink`), `Archives/` (`ArchiveExtractor`, `ArchiveNames`, `PasswordStore`), `Checksums/` (`ChecksumFile`, `FileHash`), `Plugins/` (`ILinkPlugin`, `IPagePlugin`, built-ins incl. `MetalinkPlugin`, `HuggingFacePlugin`, `InternetArchivePlugin`, `Mega/`, `OneDrive/`, `MediaFire/`, `FileHosts/` for PixelDrain, GoFile, pCloud, Yandex Disk and Datanodes, `CodeHosts/` for GitLab, Gitea, Bitbucket and SourceForge), `Downloads/DownloadSource` (sites whose addresses expire or whose files need decoding), `Downloads/DownloadRunner` (downloads a helper program runs), `Downloads/BrowserSession` (downloads handed over from the browser window), `Browser/` (`NativeHost`, `BridgePipe`, `NativeHostRegistration`, `BrowserExtension`, Click'n'Load), `Video/` (yt-dlp: `VideoTools`, `VideoPlugin`, `YtDlpRunner`; FFmpeg: `Converter`), `Accounts/`, `Remote/` (`MiniHttpServer`, `RemoteControl`, the phone page), `Scripts/` (`ScriptRunner`), `Updates/` (`Updater`), settings |
 | `src/Haul.App` | WinUI 3 app: Downloads, Link grabber and Settings pages, view models, clipboard and notification services |
 | `tests/Haul.Core.Tests` | Engine tests against an in-memory HTTP server that can drop connections, refuse ranges and limit connections |
 | `browser-extension` | The Edge / Chrome / Firefox extension (Manifest V3), embedded into Haul at build time |
@@ -209,5 +214,5 @@ sign-in:
 ## Not yet included
 
 Things JDownloader has that Haul doesn't yet: loading third-party plugin DLLs, and its extension isn't in the browsers'
-stores yet (load it unpacked; in Firefox only until it closes). By design Haul does not solve captchas, get around a site's waiting times or download limits,
+stores yet (load it unpacked; in Firefox only until it closes). By design Haul does not solve captchas (you do, in its browser window), get around a site's waiting times or download limits,
 or download copy-protected video.

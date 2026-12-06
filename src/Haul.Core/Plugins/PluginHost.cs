@@ -123,6 +123,7 @@ public static class BuiltInPlugins
         new FileHosts.GoFilePlugin(),
         new FileHosts.PCloudPlugin(),
         new FileHosts.YandexDiskPlugin(),
+        new FileHosts.DatanodesPlugin(),
         new CodeHosts.GitLabPlugin(),
         new CodeHosts.GiteaPlugin(),
         new CodeHosts.BitbucketPlugin(),

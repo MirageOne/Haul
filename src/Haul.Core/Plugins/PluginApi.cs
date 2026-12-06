@@ -87,4 +87,8 @@ public sealed class PluginContext(HttpClient http)
 }
 
 /// <summary>A plugin could not resolve a link; the message is shown to the user.</summary>
-public sealed class PluginException(string message, Exception? inner = null) : Exception(message, inner);
+public sealed class PluginException(string message, Exception? inner = null) : Exception(message, inner)
+{
+    /// <summary>The page needs a person (a robot check, a countdown): Haul offers to open it in its browser window.</summary>
+    public bool OpenInBrowser { get; init; }
+}

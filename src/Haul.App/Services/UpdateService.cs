@@ -53,7 +53,7 @@ public static class UpdateService
         if (Environment.ProcessPath is { } exe)
         {
             Updater.CleanUp(exe);
-            KeepInstalledVersionCurrent(exe);
+            KeepInstalledEntryCurrent(exe);
         }
         TryDeleteDirectory(UpdatesDirectory);
 
@@ -72,11 +72,15 @@ public static class UpdateService
     /// <summary>The uninstall entry Haul's setup makes (its AppId in installer\Haul.iss, plus Inno Setup's "_is1").</summary>
     private const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\{D1E18D92-D0C2-4052-9500-F8AEEED8C85E}_is1";
 
+    /// <summary>The publisher in that entry; the same as AppPublisher in installer\Haul.iss.</summary>
+    private const string Publisher = "MirageOne";
+
     /// <summary>
-    /// When this is the copy the setup installed, keeps the version Settings > Apps shows in step after Haul has
-    /// updated itself (the setup only wrote the version it installed).
+    /// When this is the copy the setup installed, keeps what Settings > Apps shows in step after Haul has updated
+    /// itself (the setup only wrote it once): the version, and the publisher, which was "Haul" up to 1.0.9 and made
+    /// winget take this for another company's Haul.
     /// </summary>
-    private static void KeepInstalledVersionCurrent(string exe)
+    private static void KeepInstalledEntryCurrent(string exe)
     {
         try
         {
@@ -90,6 +94,10 @@ public static class UpdateService
             if (key.GetValue("DisplayVersion") as string != version)
             {
                 key.SetValue("DisplayVersion", version);
+            }
+            if (key.GetValue("Publisher") as string != Publisher)
+            {
+                key.SetValue("Publisher", Publisher);
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException)

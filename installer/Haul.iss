@@ -21,7 +21,10 @@ AppId={{D1E18D92-D0C2-4052-9500-F8AEEED8C85E}
 AppName=Haul
 AppVersion={#Version}
 AppVerName=Haul {#Version}
-AppPublisher=Haul
+; Not "Haul": winget pairs installed apps with its packages by name and publisher, and another company's Haul
+; (Dunebits.Haul) is listed as Haul by haul, so "winget upgrade" installed theirs as an update to this one.
+; UpdateService writes the same publisher into copies installed before this changed.
+AppPublisher=MirageOne
 AppPublisherURL=https://github.com/MirageOne/Haul
 AppSupportURL=https://github.com/MirageOne/Haul/issues
 AppUpdatesURL=https://github.com/MirageOne/Haul/releases

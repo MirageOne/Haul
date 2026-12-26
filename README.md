@@ -166,6 +166,10 @@ Download Haul from the [latest release](https://github.com/MirageOne/Haul/releas
 Either way Haul updates itself, and your settings and download list stay in `%LOCALAPPDATA%\Haul` (uninstalling
 leaves them). Windows SmartScreen may warn the first time, because the files aren't code-signed.
 
+Haul isn't in winget. The `Dunebits.Haul` package there is a different company's app with the same name. Up to 1.0.9,
+`winget upgrade --all` could install it as an "update" to this one; `winget pin add --id Dunebits.Haul --blocking`
+stops that.
+
 ## Build and run
 
 Requires the .NET 10 SDK on Windows 11.

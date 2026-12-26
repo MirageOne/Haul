@@ -26,10 +26,10 @@ public static class BrowserService
     public static event EventHandler? StatusChanged;
 
     /// <summary>Where "Install the extension" unpacks it for Edge, Chrome and other Chromium browsers.</summary>
-    public static string ExtensionDirectory => Path.Combine(AppServices.DataDirectory, "BrowserExtension");
+    public static string ExtensionDirectory => AppServices.ExtensionDirectory("BrowserExtension");
 
     /// <summary>Where it unpacks the Firefox copy.</summary>
-    public static string FirefoxExtensionDirectory => Path.Combine(AppServices.DataDirectory, "BrowserExtension-Firefox");
+    public static string FirefoxExtensionDirectory => AppServices.ExtensionDirectory("BrowserExtension-Firefox");
 
     public static void Initialize(Action<LinkDrop> addLinks)
     {

@@ -9,7 +9,7 @@ JDownloader's workflow (link grabber → queue → post-processing) and reimagin
   finishes early it takes over half of the biggest remaining piece, so every connection stays busy until the end.
 - **Adapts to the server.** If a server limits connections (HTTP 429 / 503), Haul drops the extra connections and
   carries on with the ones that work. Servers without range support fall back to a single stream.
-- **Resume anything resumable.** Progress is saved to `%LOCALAPPDATA%\Haul\downloads.json`. Pausing, closing the app
+- **Resume anything resumable.** Progress is saved to `%LOCALAPPDATA%\MirageOne\Haul\downloads.json`. Pausing, closing the app
   or losing the network keeps every byte already received. Unfinished data lives in `<file>.haulpart`.
 - **Link grabber.** Paste any text (a list, HTML, a chat message), press Ctrl+V anywhere, drop links onto the window,
   or just copy links while clipboard monitoring is on. Each link is checked first: its real file name, size, and
@@ -98,7 +98,7 @@ JDownloader's workflow (link grabber → queue → post-processing) and reimagin
 - **History.** Every finished download is listed on the History page, newest first, and stays there after you
   remove it from the downloads list: search it, open the file or its folder, copy the link, download it again (through
   the link grabber), or remove entries. Links to something in the history count as duplicates ("Downloaded before").
-  Kept in `%LOCALAPPDATA%\Haul\history.json` (up to 20,000 entries); can be turned off in Settings.
+  Kept in `%LOCALAPPDATA%\MirageOne\Haul\history.json` (up to 20,000 entries); can be turned off in Settings.
 - **Queue.** Choose how many downloads run at once. Downloads can be paused, resumed, moved to the front of the
   queue, retried automatically with backoff, or searched and filtered.
 - **Speed limit** shared by every download, switchable from the toolbar.
@@ -141,7 +141,7 @@ JDownloader's workflow (link grabber → queue → post-processing) and reimagin
   Its arguments can use `{file}`, `{name}`, `{folder}`, `{url}`, `{package}`, `{size}`, `{extracted}`, `{error}` and
   `{count}`, also passed as `HAUL_FILE`-style environment variables. Arguments are split before the values go in, so a
   file name can't add arguments or commands. Set up in Settings with a "Try it" button; each run is logged in
-  `%LOCALAPPDATA%\Haul\scripts.log`, and a script that can't start gets a notification.
+  `%LOCALAPPDATA%\MirageOne\Haul\scripts.log`, and a script that can't start gets a notification.
 - **Updates itself.** Haul looks for a new release on GitHub shortly after it starts and then daily (can be turned off
   in Settings, where "Check now" is too). A banner offers it with "What's new", "Skip this version" and "Update now":
   Haul downloads the build for your PC, checks it against the SHA-256 GitHub publishes for it, puts it in place of
@@ -163,8 +163,8 @@ Download Haul from the [latest release](https://github.com/MirageOne/Haul/releas
   with a Start menu shortcut, and it can be uninstalled from Settings > Apps.
 - `Haul-<version>-x64.exe` is the same program as one portable file: put it anywhere and run it.
 
-Either way Haul updates itself, and your settings and download list stay in `%LOCALAPPDATA%\Haul` (uninstalling
-leaves them). Windows SmartScreen may warn the first time, because the files aren't code-signed.
+Either way Haul updates itself, and your settings and download list stay in `%LOCALAPPDATA%\MirageOne\Haul` (uninstalling
+leaves them). Up to 1.0.9 that was `%LOCALAPPDATA%\Haul`; Haul moves its files over on its first start. Windows SmartScreen may warn the first time, because the files aren't code-signed.
 
 Haul isn't in winget. The `Dunebits.Haul` package there is a different company's app with the same name. Up to 1.0.9,
 `winget upgrade --all` could install it as an "update" to this one; `winget pin add --id Dunebits.Haul --blocking`

@@ -23,7 +23,7 @@ public partial class App : Application
         };
     }
 
-    /// <summary>Appends to %LOCALAPPDATA%\Haul\crash.log so problems can be diagnosed later.</summary>
+    /// <summary>Appends to %LOCALAPPDATA%\MirageOne\Haul\crash.log so problems can be diagnosed later.</summary>
     private static void LogCrash(Exception? ex)
     {
         try

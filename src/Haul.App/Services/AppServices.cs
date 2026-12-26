@@ -11,8 +11,13 @@ namespace Haul.Services;
 /// <summary>App-wide singletons.</summary>
 public static class AppServices
 {
-    public static string DataDirectory { get; } =
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Haul");
+    private static readonly string LocalAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+
+    /// <summary>Haul's folder; the first use moves what an older Haul kept elsewhere into it.</summary>
+    public static string DataDirectory { get; } = DataFolder.Prepare(LocalAppData);
+
+    /// <summary>Where a browser extension called <paramref name="name"/> is unpacked.</summary>
+    public static string ExtensionDirectory(string name) => DataFolder.ExtensionPath(LocalAppData, DataDirectory, name);
 
     public static SettingsStore Settings { get; private set; } = null!;
 

@@ -13,6 +13,8 @@ public sealed class NativeMessagingTests
 
     private BrowserRequests Requests() => new(() => _settings, _drops.Enqueue, "1.2.3");
 
+    private byte[] Answer(byte[] message) => Requests().HandleAsync(message, CancellationToken.None).GetAwaiter().GetResult();
+
     private static byte[] Json(object value) => JsonSerializer.SerializeToUtf8Bytes(value);
 
     private static JsonElement Parse(byte[] json) => JsonDocument.Parse(json).RootElement;
@@ -48,19 +50,19 @@ public sealed class NativeMessagingTests
     [Fact]
     public void A_ping_says_Haul_is_there_and_whether_it_takes_links()
     {
-        var answer = Parse(Requests().Handle(Json(new { type = "ping" })));
+        var answer = Parse(Answer(Json(new { type = "ping" })));
         Assert.True(answer.GetProperty("ok").GetBoolean());
         Assert.Equal("1.2.3", answer.GetProperty("version").GetString());
         Assert.True(answer.GetProperty("enabled").GetBoolean());
 
         _settings.BrowserIntegration = false;
-        Assert.False(Parse(Requests().Handle(Json(new { type = "ping" }))).GetProperty("enabled").GetBoolean());
+        Assert.False(Parse(Answer(Json(new { type = "ping" }))).GetProperty("enabled").GetBoolean());
     }
 
     [Fact]
     public void Links_go_to_Haul_with_the_browser_they_came_from()
     {
-        var answer = Parse(Requests().Handle(Json(new
+        var answer = Parse(Answer(Json(new
         {
             type = "links", urls = new[] { "https://a.test/x.zip" }, text = "and https://b.test/y.zip", start = true, browser = "Firefox", package = " Holiday ",
         })));
@@ -76,7 +78,7 @@ public sealed class NativeMessagingTests
     [Fact]
     public void No_links_bad_JSON_unknown_requests_and_a_turned_off_integration_get_a_reason()
     {
-        string Error(byte[] message) => Parse(Requests().Handle(message)).GetProperty("error").GetString()!;
+        string Error(byte[] message) => Parse(Answer(message)).GetProperty("error").GetString()!;
         Assert.Equal("No links found.", Error(Json(new { type = "links", text = "nothing here" })));
         Assert.Equal("That isn't valid JSON.", Error("{nope"u8.ToArray()));
         Assert.Equal("Haul doesn't know that request.", Error(Json(new { type = "format-disk" })));
@@ -102,7 +104,7 @@ public sealed class NativeMessagingTests
     public async Task The_helper_passes_messages_to_the_running_Haul_over_its_pipe()
     {
         var pipe = "Haul.Test." + Guid.NewGuid().ToString("N");
-        await using var server = new BridgePipeServer(pipe, Requests().Handle);
+        await using var server = new BridgePipeServer(pipe, Requests().HandleAsync);
         server.Start();
 
         var replies = await RunHostAsync([new { type = "ping" }, new { type = "links", urls = new[] { "https://a.test/x.zip" }, browser = "Microsoft Edge" }],
@@ -123,7 +125,7 @@ public sealed class NativeMessagingTests
         void Launch()
         {
             launches++;
-            started = new BridgePipeServer(pipe, Requests().Handle);
+            started = new BridgePipeServer(pipe, Requests().HandleAsync);
             started.Start();
         }
 

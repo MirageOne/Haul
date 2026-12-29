@@ -382,7 +382,7 @@ public sealed partial class MainWindow : Window
     /// <summary>Links from the browser extension or a Click'n'Load button.</summary>
     public void AddBrowserLinks(Haul.Core.Browser.LinkDrop drop)
     {
-        var added = Grabber.AddJob(new LinkJob(drop.Text, drop.Package, drop.Password), drop.Start);
+        var added = Grabber.AddJob(new LinkJob(drop.Text, drop.Package, drop.Password) { Links = drop.Links, Via = drop.Source }, drop.Start);
         if (added == 0)
         {
             return;
@@ -397,6 +397,19 @@ public sealed partial class MainWindow : Window
         else
         {
             NotificationService.ShowInfo(title, message);
+        }
+    }
+
+    /// <summary>Says that a browser's download is Haul's now.</summary>
+    public void ShowTakenOver(string name, string browser)
+    {
+        if (AppWindow.IsVisible)
+        {
+            ShowToast($"Taken over from {browser}", name, InfoBarSeverity.Success);
+        }
+        else
+        {
+            NotificationService.ShowInfo($"Taken over from {browser}", name);
         }
     }
 

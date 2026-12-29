@@ -31,11 +31,15 @@ public static class BrowserService
     /// <summary>Where it unpacks the Firefox copy.</summary>
     public static string FirefoxExtensionDirectory => AppServices.ExtensionDirectory("BrowserExtension-Firefox");
 
-    public static void Initialize(Action<LinkDrop> addLinks)
+    /// <param name="addLinks">Adds links to the link grabber (any thread).</param>
+    /// <param name="taken">Hears the name of each download taken over from a browser, and which browser (any thread).</param>
+    public static void Initialize(Action<LinkDrop> addLinks, Action<string, string> taken)
     {
         var version = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "";
-        var requests = new BrowserRequests(() => AppServices.Settings.Current, addLinks, version);
-        _pipe = new BridgePipeServer(BridgePipe.Name, requests.Handle);
+        var takeover = new BrowserTakeover(AppServices.Http, AppServices.Downloads);
+        takeover.Taken += taken;
+        var requests = new BrowserRequests(() => AppServices.Settings.Current, addLinks, version, takeover.TakeAsync);
+        _pipe = new BridgePipeServer(BridgePipe.Name, requests.HandleAsync);
         _pipe.Start();
 
         _bridge = new BrowserBridge(addLinks);

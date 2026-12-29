@@ -150,7 +150,8 @@ public sealed class BrowserExtensionTests
         Assert.False(root.TryGetProperty("host_permissions", out _)); // no site access at all
         Assert.Contains("nativeMessaging", root.GetProperty("permissions").EnumerateArray().Select(e => e.GetString()));
         Assert.DoesNotContain("downloads", root.GetProperty("permissions").EnumerateArray().Select(e => e.GetString()));
-        Assert.Equal(["downloads"], root.GetProperty("optional_permissions").EnumerateArray().Select(e => e.GetString()));
+        Assert.Equal(["downloads", "cookies"], root.GetProperty("optional_permissions").EnumerateArray().Select(e => e.GetString()));
+        Assert.Contains("keep.js", BrowserExtension.Files); // registered from the background script
 
         var background = root.GetProperty("background");
         IEnumerable<string> referenced = root.GetProperty("icons").EnumerateObject().Select(p => p.Value.GetString()!)

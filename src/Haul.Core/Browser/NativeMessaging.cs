@@ -3,6 +3,7 @@ using System.IO.Pipes;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Haul.Core.Downloads;
 using Haul.Core.Links;
 using Haul.Core.Settings;
 
@@ -96,7 +97,7 @@ public static class NativeHost
             byte[]? reply = null;
             try
             {
-                var launch = TypeOf(message) == "links";
+                var launch = TypeOf(message) is "links" or "download" or "stream";
                 await using var haul = await connect(launch, cancellationToken).ConfigureAwait(false);
                 if (haul is null)
                 {
@@ -190,7 +191,7 @@ public static class BridgePipe
 }
 
 /// <summary>Serves <see cref="BridgePipe"/> in the running Haul: each connection is a message and its answer (or several).</summary>
-public sealed class BridgePipeServer(string name, Func<byte[], byte[]> handle) : IAsyncDisposable
+public sealed class BridgePipeServer(string name, Func<byte[], CancellationToken, Task<byte[]>> handle) : IAsyncDisposable
 {
     private readonly CancellationTokenSource _stop = new();
     private Task? _loop;
@@ -244,9 +245,9 @@ public sealed class BridgePipeServer(string name, Func<byte[], byte[]> handle) :
                     byte[] reply;
                     try
                     {
-                        reply = handle(message);
+                        reply = await handle(message, timeout.Token).ConfigureAwait(false);
                     }
-                    catch (Exception ex)
+                    catch (Exception ex) when (ex is not OperationCanceledException)
                     {
                         // Whatever went wrong, the extension hears about it rather than waiting.
                         reply = JsonSerializer.SerializeToUtf8Bytes(new { ok = false, running = true, error = "Haul couldn't handle that: " + ex.Message }, BrowserRequests.Json);
@@ -278,15 +279,23 @@ public sealed class BridgePipeServer(string name, Func<byte[], byte[]> handle) :
 }
 
 /// <summary>What the running Haul answers the extension: <c>ping</c> (how things are) and <c>links</c> (add these).</summary>
-public sealed class BrowserRequests(Func<HaulSettings> settings, Action<LinkDrop> addLinks, string version)
+public sealed class BrowserRequests(Func<HaulSettings> settings, Action<LinkDrop> addLinks, string version,
+    Func<BrowserDownload, CancellationToken, Task<string?>>? takeDownload = null)
 {
+    private const int MaxCookies = 300;
+
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    private sealed record Message(string? Type, string[]? Urls, string? Text, string? Package, string? Password, bool Start, string? Browser);
+    private sealed record Message(string? Type, string[]? Urls, string? Text, string? Package, string? Password, bool Start, string? Browser,
+        string? Url, string? FinalUrl, string? Referrer, string? FileName, double? Size, string? Mime, string? Title, CookieMessage?[]? Cookies);
 
-    public byte[] Handle(byte[] message) => JsonSerializer.SerializeToUtf8Bytes(Answer(message), Json);
+    /// <summary>A cookie as the browsers' cookies API gives it.</summary>
+    private sealed record CookieMessage(string? Name, string? Value, string? Domain, string? Path, bool Secure, double? ExpirationDate);
 
-    private object Answer(byte[] json)
+    public async Task<byte[]> HandleAsync(byte[] message, CancellationToken cancellationToken) =>
+        JsonSerializer.SerializeToUtf8Bytes(await AnswerAsync(message, cancellationToken).ConfigureAwait(false), Json);
+
+    private async Task<object> AnswerAsync(byte[] json, CancellationToken cancellationToken)
     {
         Message? message;
         try
@@ -316,9 +325,45 @@ public sealed class BrowserRequests(Func<HaulSettings> settings, Action<LinkDrop
                 {
                     return Fail("No links found.");
                 }
-                var browser = string.IsNullOrWhiteSpace(message.Browser) ? "your browser" : message.Browser.Trim()[..Math.Min(message.Browser.Trim().Length, 60)];
-                addLinks(new LinkDrop(text, Blank(message.Package), Blank(message.Password), message.Start, browser));
+                addLinks(new LinkDrop(text, Blank(message.Package), Blank(message.Password), message.Start, BrowserName(message)));
                 return new { ok = true, running = true, links = count };
+            }
+
+            case "stream":
+            {
+                if (!enabled)
+                {
+                    return Fail("Browser integration is off in Haul's Settings.");
+                }
+                if (WebAddress(message.Url) is not { } stream || !Video.StreamsPlugin.IsStream(stream))
+                {
+                    return Fail("That isn't a stream Haul can save.");
+                }
+                addLinks(new LinkDrop("", null, null, message.Start, BrowserName(message))
+                {
+                    Links = [Video.StreamsPlugin.Link(stream, Blank(message.Title), WebAddress(message.Referrer)?.AbsoluteUri)],
+                });
+                return new { ok = true, running = true, links = 1 };
+            }
+
+            case "download" when takeDownload is not null:
+            {
+                if (!enabled)
+                {
+                    return Fail("Browser integration is off in Haul's Settings.");
+                }
+                if (WebAddress(message.Url) is not { } url)
+                {
+                    return Fail("No links found.");
+                }
+                var reason = await takeDownload(new BrowserDownload(url, WebAddress(message.FinalUrl), WebAddress(message.Referrer)?.AbsoluteUri,
+                    Blank(message.FileName), message.Size is > 0 and < long.MaxValue ? (long)message.Size : -1, Blank(message.Mime),
+                    [.. (message.Cookies ?? []).OfType<CookieMessage>().Take(MaxCookies)
+                        .Where(c => !string.IsNullOrEmpty(c.Name) && !string.IsNullOrEmpty(c.Domain))
+                        .Select(c => new SessionCookie(c.Name!, c.Value ?? "", c.Domain!, c.Path ?? "/", c.Secure,
+                            c.ExpirationDate is > 0 and < 253402300799 ? DateTimeOffset.FromUnixTimeMilliseconds((long)(c.ExpirationDate * 1000)) : null))],
+                    BrowserName(message)), cancellationToken).ConfigureAwait(false);
+                return reason is null ? new { ok = true, running = true, links = 1 } : Fail(reason);
             }
 
             default:
@@ -327,6 +372,12 @@ public sealed class BrowserRequests(Func<HaulSettings> settings, Action<LinkDrop
     }
 
     private static object Fail(string error) => new { ok = false, running = true, error };
+
+    private static string BrowserName(Message message) =>
+        Blank(message.Browser) is { } name ? name[..Math.Min(name.Length, 60)] : "your browser";
+
+    private static Uri? WebAddress(string? text) =>
+        Uri.TryCreate(text, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" ? uri : null;
 
     private static string? Blank(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
 }

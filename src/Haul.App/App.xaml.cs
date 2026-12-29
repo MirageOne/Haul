@@ -64,6 +64,7 @@ public partial class App : Application
             MainWindow.DispatcherQueue.TryEnqueue(() => MainWindow.AddRemoteLinks(text)));
 
         Services.BrowserService.Initialize(
-            drop => MainWindow.DispatcherQueue.TryEnqueue(() => MainWindow.AddBrowserLinks(drop)));
+            drop => MainWindow.DispatcherQueue.TryEnqueue(() => MainWindow.AddBrowserLinks(drop)),
+            (name, browser) => MainWindow.DispatcherQueue.TryEnqueue(() => MainWindow.ShowTakenOver(name, browser)));
     }
 }

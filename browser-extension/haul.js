@@ -4,6 +4,13 @@
 
 const HAUL_HOST = "app.haul.bridge";
 const api = globalThis.browser ?? globalThis.chrome;
+const IS_FIREFOX = /Firefox\//.test(navigator.userAgent);
+
+/** What sending cookies with a download needs; asked for only when the user turns that on. */
+const SITE_ACCESS = { permissions: ["cookies"], origins: ["<all_urls>"] };
+
+/** The next download that starts within this time stays in the browser. */
+const keepNext = milliseconds => api.storage.session.set({ keepUntil: Date.now() + milliseconds });
 
 function browserName() {
   const brands = navigator.userAgentData?.brands?.map(b => b.brand) ?? [];

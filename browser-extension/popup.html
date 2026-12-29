@@ -28,6 +28,10 @@
   #message.bad { color: var(--bad); }
   a { color: var(--accent); }
   [hidden] { display: none !important; }
+  .options { display: grid; gap: 10px; padding-left: 21px; }
+  select { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 3px 6px; }
+  #streams { display: grid; gap: 6px; }
+  #streams button { text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>
 </head>
 <body>
@@ -41,11 +45,27 @@
   <p id="status">Looking for Haul…</p>
   <p id="getHaul" class="muted" hidden>Haul is a free download manager for Windows. <a href="https://github.com/MirageOne/Haul/releases/latest" target="_blank" rel="noopener">Get Haul</a></p>
   <button id="sendPage" hidden>Send all links on this page</button>
+  <div id="streams" hidden>
+    <span>Video playing on this page</span>
+  </div>
   <p id="message" class="muted" hidden></p>
 
   <hr>
   <label><input type="checkbox" id="startNow"> <span>Start downloads right away<br><span class="muted">Otherwise links wait in Haul's link grabber.</span></span></label>
-  <label><input type="checkbox" id="takeOver"> <span>Take over the browser's downloads<br><span class="muted">Downloads you start in the browser go to Haul instead (the browser asks to let the extension manage downloads). Ones that need you to be signed in may fail in Haul.</span></span></label>
+  <label><input type="checkbox" id="takeOver"> <span>Take over the browser's downloads<br><span class="muted">Downloads you start in the browser go to Haul instead (the browser asks to let the extension manage downloads). Ones Haul can't get stay in the browser.</span></span></label>
+  <div id="takeOverOptions" class="options" hidden>
+    <button id="keepNext">Keep the next download here</button>
+    <label id="skipRow" hidden><input type="checkbox" id="skipSite"> <span>Not on <b id="skipHost"></b></span></label>
+    <label><span>Leave to the browser: files under</span>
+      <select id="minSize">
+        <option value="0">no limit</option>
+        <option value="1">1 MB</option>
+        <option value="5">5 MB</option>
+        <option value="20">20 MB</option>
+        <option value="100">100 MB</option>
+      </select></label>
+    <label><input type="checkbox" id="sendCookies"> <span>Send sign-in cookies along<br><span class="muted">For files you have to be signed in for. The browser asks to give the extension access to all sites: it only reads cookies for a download it hands to Haul on this PC. You can then also Alt-click a link to keep its download here.</span></span></label>
+  </div>
   <p class="muted">Right-click a link, an image, selected text or the page to send it to Haul.</p>
 </main>
 <script src="haul.js"></script>

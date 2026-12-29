@@ -8,7 +8,11 @@ using Haul.Core.Settings;
 namespace Haul.Core.Browser;
 
 /// <summary>Links handed over by a browser: what to add, and whether to start it at once.</summary>
-public sealed record LinkDrop(string Text, string? Package, string? Password, bool Start, string Source);
+public sealed record LinkDrop(string Text, string? Package, string? Password, bool Start, string Source)
+{
+    /// <summary>Links already worked out: a stream the extension saw playing.</summary>
+    public IReadOnlyList<Plugins.ResolvedLink>? Links { get; init; }
+}
 
 /// <summary>
 /// Click'n'Load, on <c>127.0.0.1:9666</c> (this PC only), for the buttons on download sites that hand their links to

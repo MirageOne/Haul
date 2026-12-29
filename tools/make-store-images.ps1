@@ -20,7 +20,8 @@ $stub = @"
 Object.defineProperty(globalThis, "chrome", { configurable: true, value: {
   runtime: { sendNativeMessage: async () => ({ ok: true, running: true, enabled: true, version: "1.0.7" }),
              sendMessage: async () => ({ ok: true, count: 51 }) },
-  storage: { local: { get: async () => ({ startNow: false, takeOver: false }), set: async () => {} } },
+  storage: { local: { get: async () => ({ startNow: false, takeOver: false }), set: async () => {} }, session: { set: async () => {} } },
+  scripting: { executeScript: async () => [] },
   permissions: { contains: async () => false },
   tabs: { query: async () => [{ id: 1, url: "https://example.com/" }] },
 } });

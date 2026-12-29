@@ -27,11 +27,16 @@ JDownloader's workflow (link grabber → queue → post-processing) and reimagin
   download carries on from what it has. Haul checks the size and version first and refuses a different file.
 - **Browser integration.** The Haul extension for Edge, Chrome and Firefox (in `browser-extension/`, and built into
   Haul: Settings > Browser > Install the extension) adds "Download with Haul" to the right-click menu of links, images,
-  video and audio, "Send selected links" and "Send all links on this page", and can take over the browser's own
-  downloads. It talks to Haul through the browsers' native messaging: Haul tells Edge, Chrome, Brave and Firefox where
+  video and audio, "Send selected links" and "Send all links on this page", saves a video stream the page is playing,
+  and can take over the browser's own downloads: Haul checks that it gets the same file, and otherwise the browser
+  carries on with it. Sites you choose, files under a size you choose, and the next download when you ask for it stay
+  in the browser. For files behind a sign-in, the extension can send the browser's cookies for that download along
+  (off by default). It talks to Haul through the browsers' native messaging: Haul tells Edge, Chrome, Brave and Firefox where
   it is (for your Windows account only, on every start), and the browser lets only the Haul extension start it. There's
-  no pairing and no open port, the extension asks for no access to websites' data, and sending links starts Haul if it
-  isn't running. Taking over downloads asks for the downloads permission only when you turn it on. Click'n'Load
+  no pairing and no open port, and sending links starts Haul if it isn't running. Taking over downloads asks for the
+  downloads permission only when you turn it on, and sending cookies for access to all sites and their cookies; without
+  that, the extension has no access to websites' data. Haul keeps those cookies encrypted for your Windows account, with
+  the download. Click'n'Load
   buttons on download sites work too when turned on in Settings (`/flash/add` and encrypted `/flash/addcrypted2`, on
   `127.0.0.1:9666`, reachable only from this PC); their links always wait in the link grabber for you to look at.
 - **Link lists and a watched folder.** Open a `.txt`, `.url`, `.html`, `.crawljob` or `.meta4` file with Haul (or drop it on the

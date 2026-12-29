@@ -14,7 +14,14 @@ internal sealed class FakeServer : HttpMessageHandler
         Ranges = ranges;
     }
 
-    public byte[] Content { get; }
+    public byte[] Content { get; set; }
+
+    public string? ETag { get; set; }
+
+    public DateTimeOffset? LastModified { get; set; }
+
+    /// <summary>Called with the number of each request before it's answered.</summary>
+    public Action<int>? OnRequest { get; set; }
 
     public bool Ranges { get; set; }
 
@@ -40,7 +47,8 @@ internal sealed class FakeServer : HttpMessageHandler
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
-        Interlocked.Increment(ref Requests);
+        var number = Interlocked.Increment(ref Requests);
+        OnRequest?.Invoke(number);
         await Task.Yield();
 
         if (ForcedStatus is { } status)
@@ -55,6 +63,10 @@ internal sealed class FakeServer : HttpMessageHandler
             from = range.From ?? 0;
             to = Math.Min(range.To ?? to, Content.Length - 1);
             partial = true;
+            if (from >= Content.Length)
+            {
+                return new HttpResponseMessage(HttpStatusCode.RequestedRangeNotSatisfiable) { RequestMessage = request };
+            }
         }
 
         var slice = Content.AsMemory((int)from, (int)(to - from + 1)).ToArray();
@@ -68,6 +80,8 @@ internal sealed class FakeServer : HttpMessageHandler
             Content = new StreamContent(body),
         };
         response.Content.Headers.ContentLength = slice.Length;
+        response.Content.Headers.LastModified = LastModified;
+        response.Headers.ETag = ETag is null ? null : EntityTagHeaderValue.Parse(ETag);
         if (partial)
         {
             response.Content.Headers.ContentRange = new ContentRangeHeaderValue(from, to, Content.Length);

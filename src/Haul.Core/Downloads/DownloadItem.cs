@@ -114,6 +114,9 @@ public sealed class DownloadItem
 
     public bool SupportsRanges { get; set; }
 
+    /// <summary>The version of the file the pieces so far belong to; null while unknown.</summary>
+    public FileVersion? Version { get; set; }
+
     public DownloadStatus Status { get; set; } = DownloadStatus.Queued;
 
     public string? Error { get; set; }
@@ -301,6 +304,7 @@ public sealed class DownloadItem
         lock (_segmentsGate)
         {
             Segments.Clear();
+            Version = null;
         }
     }
 }

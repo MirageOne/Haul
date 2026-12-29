@@ -386,6 +386,7 @@ public sealed class DownloadManager : IAsyncDisposable
             item.Mirrors.Add(item.Url);
             item.Url = next;
             item.ResolvedUrl = null;
+            item.Version = null; // another site's dates and tags say nothing about this one's
             item.MirrorSwitches++;
             item.Attempts = 0;
             item.Error = null;

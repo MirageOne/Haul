@@ -36,6 +36,9 @@ public sealed class SegmentedDownloader(HttpClient http, BandwidthLimiter limite
 {
     private sealed class RangeNotHonoredException : Exception;
 
+    /// <summary>The server has another version of the file now than the one the pieces so far are from.</summary>
+    private sealed class FileChangedException : Exception;
+
     /// <summary>The server is limiting connections (429 / 503).</summary>
     private sealed class ServerBusyException(TimeSpan? retryAfter) : HttpRequestException("The server is busy or limiting connections.")
     {
@@ -85,24 +88,43 @@ public sealed class SegmentedDownloader(HttpClient http, BandwidthLimiter limite
         {
             // Ask again: redirects often lead to signed links that expire, and the file may have changed.
             var knownSize = item.TotalBytes;
+            var knownVersion = item.Version;
             await ProbeAsync(item, cancellationToken).ConfigureAwait(false);
-            if (!item.SupportsRanges || item.TotalBytes != knownSize)
+            var version = item.Version;
+            if (!item.SupportsRanges || item.TotalBytes != knownSize
+                || knownVersion is not null && version is not null && version.DiffersFrom(knownVersion))
             {
                 // Nothing to resume from: the server can only send the file from the start, or it is a different file now.
                 item.ResetProgress();
             }
+            item.Version = version ?? (item.Segments.Count > 0 ? knownVersion : null);
         }
 
-        try
+        var changes = 0;
+        while (true)
         {
-            await TransferAsync(item, options, cancellationToken).ConfigureAwait(false);
-        }
-        catch (RangeNotHonoredException)
-        {
-            // The server claimed range support but sent the whole file: fall back to one connection.
-            item.SupportsRanges = false;
-            item.ResetProgress();
-            await TransferAsync(item, options, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                await TransferAsync(item, options, cancellationToken).ConfigureAwait(false);
+                break;
+            }
+            catch (RangeNotHonoredException)
+            {
+                // The server claimed range support but sent the whole file: fall back to one connection.
+                item.SupportsRanges = false;
+                item.ResetProgress();
+            }
+            catch (FileChangedException)
+            {
+                // Replaced on the server while it was downloading: get the new one from the start. If that keeps
+                // happening, one connection gets it in one go, so no two versions can mix.
+                item.ResetProgress();
+                await ProbeAsync(item, cancellationToken).ConfigureAwait(false);
+                if (++changes > 1)
+                {
+                    item.SupportsRanges = false;
+                }
+            }
         }
 
         if (item.SourceCheck is { } check)
@@ -116,6 +138,8 @@ public sealed class SegmentedDownloader(HttpClient http, BandwidthLimiter limite
             item.Status = DownloadStatus.Verifying;
             await VerifyHashAsync(item, cancellationToken).ConfigureAwait(false);
         }
+
+        InternetMark.Set(item.PartPath, item.Url, item.Referrer);
 
         // The part file becomes the real file; never overwrite something the user already has.
         var finalName = File.Exists(item.FullPath) ? FileNames.MakeUnique(item.Directory, item.FileName) : item.FileName;
@@ -146,6 +170,7 @@ public sealed class SegmentedDownloader(HttpClient http, BandwidthLimiter limite
             item.SupportsRanges = target.Size > 0;
             item.Decoder = target.Decoder;
             item.SourceCheck = target.Verify;
+            item.Version = null;
             return;
         }
 
@@ -162,6 +187,7 @@ public sealed class SegmentedDownloader(HttpClient http, BandwidthLimiter limite
         item.ResolvedUrl = probe.FinalUri.AbsoluteUri;
         item.TotalBytes = probe.Size;
         item.SupportsRanges = probe.SupportsRanges;
+        item.Version = probe.Version;
     }
 
     private async Task TransferAsync(DownloadItem item, DownloadOptions options, CancellationToken cancellationToken)
@@ -367,6 +393,11 @@ public sealed class SegmentedDownloader(HttpClient http, BandwidthLimiter limite
             throw new RangeNotHonoredException();
         }
 
+        if (item.SupportsRanges && response.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable)
+        {
+            throw new FileChangedException(); // the file is shorter now
+        }
+
         if (!response.IsSuccessStatusCode)
         {
             if (response.StatusCode is HttpStatusCode.TooManyRequests or HttpStatusCode.ServiceUnavailable)
@@ -381,6 +412,8 @@ public sealed class SegmentedDownloader(HttpClient http, BandwidthLimiter limite
             }
             response.EnsureSuccessStatusCode();
         }
+
+        CheckVersion(item, response);
 
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
         using var idle = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -439,6 +472,34 @@ public sealed class SegmentedDownloader(HttpClient http, BandwidthLimiter limite
         finally
         {
             Interlocked.Decrement(ref item._activeConnections);
+        }
+    }
+
+    /// <summary>Makes sure a piece comes from the same version of the file as the others.</summary>
+    private static void CheckVersion(DownloadItem item, HttpResponseMessage response)
+    {
+        // Without ranges the file comes in one go; and a site's own check of the finished file is surer than this one.
+        if (!item.SupportsRanges || item.SourceCheck is not null)
+        {
+            return;
+        }
+
+        if (response.Content.Headers.ContentRange?.Length is { } length && length != item.TotalBytes)
+        {
+            throw new FileChangedException();
+        }
+
+        if (FileVersion.From(response) is not { } version)
+        {
+            return;
+        }
+        lock (item.SegmentsGate)
+        {
+            item.Version ??= version;
+            if (version.DiffersFrom(item.Version))
+            {
+                throw new FileChangedException();
+            }
         }
     }
 

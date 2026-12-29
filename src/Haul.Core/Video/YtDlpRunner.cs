@@ -1,6 +1,7 @@
 using System.Globalization;
 using Haul.Core.Downloads;
 using Haul.Core.Settings;
+using Haul.Core.Util;
 
 namespace Haul.Core.Video;
 
@@ -91,6 +92,7 @@ public sealed class YtDlpRunner(VideoTools tools, Func<HaulSettings> settings, s
         {
             item.FileName = Path.GetFileName(finished);
         }
+        InternetMark.Set(finished, item.Url);
         var size = new FileInfo(finished).Length;
         item.TotalBytes = size;
         SetProgress(item, size, size);

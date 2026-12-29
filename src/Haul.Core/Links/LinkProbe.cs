@@ -4,7 +4,8 @@ using Haul.Core.Util;
 
 namespace Haul.Core.Links;
 
-public sealed record ProbeResult(Uri FinalUri, string FileName, long Size, bool SupportsRanges, string? ContentType);
+public sealed record ProbeResult(Uri FinalUri, string FileName, long Size, bool SupportsRanges, string? ContentType,
+    Downloads.FileVersion? Version = null);
 
 /// <summary>Asks a server what a link points at, without downloading it.</summary>
 public static class LinkProbe
@@ -81,6 +82,6 @@ public static class LinkProbe
             name += ext;
         }
 
-        return new ProbeResult(finalUri, name, size, ranges, contentType);
+        return new ProbeResult(finalUri, name, size, ranges, contentType, Downloads.FileVersion.From(response));
     }
 }

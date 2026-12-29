@@ -84,6 +84,9 @@ public static class ArchiveExtractor
                 password = FindPassword(volumes, passwords, ct);
                 files = ExtractArchive(volumes, password, work, progress, ct);
             }
+
+            // What comes out of a download is a download too: Windows should be as careful with it.
+            InternetMark.CopyToFolder(first, work);
         }
         catch
         {

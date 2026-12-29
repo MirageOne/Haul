@@ -10,7 +10,9 @@ JDownloader's workflow (link grabber → queue → post-processing) and reimagin
 - **Adapts to the server.** If a server limits connections (HTTP 429 / 503), Haul drops the extra connections and
   carries on with the ones that work. Servers without range support fall back to a single stream.
 - **Resume anything resumable.** Progress is saved to `%LOCALAPPDATA%\MirageOne\Haul\downloads.json`. Pausing, closing the app
-  or losing the network keeps every byte already received. Unfinished data lives in `<file>.haulpart`.
+  or losing the network keeps every byte already received. Unfinished data lives in `<file>.haulpart`. If the file
+  was replaced on the server in the meantime (going by its size, date and ETag), Haul gets the new one from the start
+  instead of joining two versions.
 - **Link grabber.** Paste any text (a list, HTML, a chat message), press Ctrl+V anywhere, drop links onto the window,
   or just copy links while clipboard monitoring is on. Each link is checked first: its real file name, size, and
   whether it can resume. Related files (`Movie.part1.rar`, `Movie.part2.rar`) are grouped into packages.
@@ -153,7 +155,8 @@ JDownloader's workflow (link grabber → queue → post-processing) and reimagin
   folder buttons, adaptive layout for narrow or portrait screens, and a single running instance
   (`Haul.exe <links>` hands the links to the open window).
 - **Safe by default.** Never overwrites an existing file (it becomes `name (2).ext`), cleans up file names that
-  Windows can't use, and sends deleted downloads to the Recycle Bin.
+  Windows can't use, and sends deleted downloads to the Recycle Bin. Downloads, and what's extracted from them, carry
+  Windows' "from the internet" mark like a browser's do, so SmartScreen and Office's Protected View look after them.
 
 ## Install
 

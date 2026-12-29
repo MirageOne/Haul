@@ -104,6 +104,10 @@ public sealed partial class LinkRowViewModel : ObservableObject
 
     public bool HasPassword => !string.IsNullOrEmpty(Password);
 
+    /// <summary>It's a ZIP whose contents can be listed before downloading it.</summary>
+    [ObservableProperty]
+    public partial bool CanLookInside { get; set; }
+
     /// <summary>" · 2 mirrors" or " · Mirror of the example.com link", or nothing.</summary>
     [ObservableProperty]
     public partial string MirrorNote { get; set; } = "";
@@ -142,6 +146,7 @@ public sealed partial class LinkRowViewModel : ObservableObject
         ExpectedHash = ExpectedHash,
         Subfolder = Hint?.Folder,
         Handler = Hint?.Handler,
+        Referrer = Hint?.Referrer,
         Password = Password,
         Start = start,
     };
@@ -160,6 +165,7 @@ public sealed partial class LinkRowViewModel : ObservableObject
             + (ExpectedHash is null ? "" : " · checksum");
         IsChecking = false;
         IsOnline = true;
+        CanLookInside = probe.SupportsRanges && Core.Archives.RemoteZip.CanPreview(FileName);
     }
 
     public void SetOffline(string reason)
@@ -210,6 +216,9 @@ public sealed partial class LinkGrabberViewModel : ObservableObject
     /// </summary>
     public int AddText(string text) => AddJob(new LinkJob(text));
 
+    /// <summary>Adds the links a numbered range stands for, as one package. Returns how many were new.</summary>
+    public int AddRange(LinkRange range) => AddJob(new LinkJob(string.Join('\n', range.Links), range.Package));
+
     /// <summary>
     /// Adds the links of a job (from text, or a link list file), with its package, folder and password.
     /// With <paramref name="autoStart"/> they start once checked instead of waiting in the grabber.
@@ -243,7 +252,7 @@ public sealed partial class LinkGrabberViewModel : ObservableObject
                 continue;
             }
 
-            var row = NewRow(link.Url, link, "Metalink");
+            var row = NewRow(link.Url, link, job.Via);
             row.Apply(job, FoundPassword);
             row.AutoStart = job.AutoStart ?? autoStart;
             Rows.Add(row);
@@ -333,6 +342,11 @@ public sealed partial class LinkGrabberViewModel : ObservableObject
         // A helper program (yt-dlp) downloads it, and already said what it is: a web request would only find the page.
         if (row.Hint is { Handler: not null } hint)
         {
+            if (hint.Handler == Core.Video.YtDlp.Handler && AppServices.Videos.YtDlp is null)
+            {
+                _dispatcher.TryEnqueue(() => row.SetOffline("Needs yt-dlp. Get it in Settings > Video sites."));
+                return;
+            }
             _dispatcher.TryEnqueue(() =>
             {
                 row.SetOnline(new ProbeResult(row.Uri, hint.FileName ?? "video", hint.Size, false, null));

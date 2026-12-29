@@ -1,6 +1,7 @@
 using System.Net;
 using Haul.Core.Archives;
 using Haul.Core.Checksums;
+using Haul.Core.Links;
 using Haul.Core.Settings;
 using Haul.Core.Util;
 using Haul.Core.Video;
@@ -55,6 +56,8 @@ public sealed class DownloadManager : IAsyncDisposable
     private readonly List<DownloadItem> _items = [];
     private readonly Dictionary<Guid, CancellationTokenSource> _running = [];
     private readonly Dictionary<Guid, long> _lastReceived = [];
+    private readonly HttpClient _http;
+    private readonly IReadOnlyList<IDownloadSource>? _sources;
     private readonly SegmentedDownloader _downloader;
     private readonly DownloadStore _store;
     private readonly Func<HaulSettings> _settings;
@@ -93,6 +96,8 @@ public sealed class DownloadManager : IAsyncDisposable
     public DownloadManager(HttpClient http, DownloadStore store, Func<HaulSettings> settings, PasswordStore? passwords = null,
         HistoryStore? history = null, IReadOnlyList<IDownloadSource>? sources = null)
     {
+        _http = http;
+        _sources = sources;
         _store = store;
         _settings = settings;
         Passwords = passwords ?? new PasswordStore(null);
@@ -218,8 +223,9 @@ public sealed class DownloadManager : IAsyncDisposable
                     continue;
                 }
 
-                var directory = TargetDirectory(request, settings);
-                var name = FileNames.MakeUnique(directory, NameFor(request, uri), IsPathTaken);
+                var wanted = NameFor(request, uri);
+                var directory = TargetDirectory(request, wanted, settings);
+                var name = FileNames.MakeUnique(directory, wanted, IsPathTaken);
 
                 var item = new DownloadItem
                 {
@@ -248,9 +254,15 @@ public sealed class DownloadManager : IAsyncDisposable
         return added;
     }
 
-    private static string TargetDirectory(DownloadRequest request, HaulSettings settings)
+    private static string TargetDirectory(DownloadRequest request, string name, HaulSettings settings)
     {
         var directory = request.Directory ?? settings.DownloadDirectory;
+        // A folder chosen for it, or a shared folder's own layout, is left as it is.
+        if (settings.SubfolderPerType && request.Directory is null && string.IsNullOrEmpty(request.Subfolder)
+            && FileKinds.FolderFor(name) is { } kind)
+        {
+            directory = Path.Combine(directory, kind);
+        }
         if (settings.SubfolderPerPackage && request.Directory is null && !string.IsNullOrWhiteSpace(request.Package))
         {
             directory = Path.Combine(directory, FileNames.Sanitize(request.Package));
@@ -322,7 +334,7 @@ public sealed class DownloadManager : IAsyncDisposable
 
         if (request.Size > 0)
         {
-            var path = Path.Combine(TargetDirectory(request, _settings()), name);
+            var path = Path.Combine(TargetDirectory(request, name, _settings()), name);
             try
             {
                 if (File.Exists(path) && new FileInfo(path).Length == request.Size)
@@ -394,6 +406,108 @@ public sealed class DownloadManager : IAsyncDisposable
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Gives an unfinished download a new address for the same file, for when its link has expired, and carries on
+    /// from what it has. Returns why not, or null: the address is checked first, because starting from one that
+    /// gives something else would throw the progress away.
+    /// </summary>
+    public async Task<string?> ChangeAddressAsync(DownloadItem item, Uri address, CancellationToken cancellationToken = default)
+    {
+        ProbeResult probe;
+        try
+        {
+            using var session = item.HasSession ? BrowserSession.CreateClient(item.Cookies ?? [], item.Referrer) : null;
+            probe = await LinkProbe.ProbeAsync(session ?? _http, address, cancellationToken, _sources).ConfigureAwait(false);
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode is { } status)
+        {
+            return $"That address doesn't work either: the site answered {(int)status}.";
+        }
+        catch (SourceException ex)
+        {
+            return ex.Message;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException)
+        {
+            return "Haul couldn't reach that address.";
+        }
+
+        if (item.TotalBytes > 0 && probe.Size != item.TotalBytes)
+        {
+            return probe.ContentType is "text/html"
+                ? "That's a web page, not the file. Copy the address of the download itself."
+                : probe.Size < 0
+                    ? "Haul can't tell whether that's the same file: the site doesn't say how big it is."
+                    : $"That's a different file: it's {FileNames.FormatBytes(probe.Size)}, not {FileNames.FormatBytes(item.TotalBytes)}.";
+        }
+        if (item.ReceivedBytes > 0 && !probe.SupportsRanges)
+        {
+            return "That site can only send the file from the start, so what's already downloaded would be lost.";
+        }
+        // Another site's dates and tags say nothing about this one's (the same goes for mirrors).
+        var sameSite = Uri.TryCreate(item.Url, UriKind.Absolute, out var old) && old.Host.Equals(address.Host, StringComparison.OrdinalIgnoreCase);
+        if (sameSite && probe.Version is { } version && item.Version is { } known && version.DiffersFrom(known))
+        {
+            return "That's another version of the file, so what's already downloaded doesn't fit it.";
+        }
+
+        Pause(item);
+        await WaitStoppedAsync([item]).ConfigureAwait(false);
+        lock (_gate)
+        {
+            if (!_items.Contains(item) || item.Status == DownloadStatus.Completed)
+            {
+                return "The download is already finished or was removed.";
+            }
+            item.Url = address.AbsoluteUri;
+            item.ResolvedUrl = null;
+            item.Version = sameSite ? item.Version : null;
+            item.Mirrors = CleanMirrors(item.Url, [], item.Mirrors);
+        }
+        Start(item);
+        MarkChanged();
+        return null;
+    }
+
+    /// <summary>
+    /// When a download handed over by a browser is one that failed here before (the same name and size), that one
+    /// carries on from the new address instead of starting a second copy. Null when there's none.
+    /// </summary>
+    public DownloadItem? Revive(DownloadRequest request)
+    {
+        if (request.Size <= 0 || !request.SupportsRanges || !Uri.TryCreate(request.Url, UriKind.Absolute, out var uri))
+        {
+            return null;
+        }
+
+        DownloadItem? item;
+        lock (_gate)
+        {
+            var name = NameFor(request, uri);
+            item = _items.FirstOrDefault(i => i.Status == DownloadStatus.Failed && i.Handler is null && i.Verification != VerifyState.Failed
+                && i.TotalBytes == request.Size && string.Equals(i.FileName, name, StringComparison.OrdinalIgnoreCase));
+            if (item is null)
+            {
+                return null;
+            }
+            item.Url = uri.AbsoluteUri;
+            item.ResolvedUrl = null;
+            item.Cookies = request.Cookies is { Count: > 0 } cookies ? [.. cookies] : null;
+            item.Referrer = request.Referrer;
+        }
+        Start(item);
+        MarkChanged();
+        return item;
+    }
+
+    /// <summary>Lists what's in a ZIP that is still to be downloaded.</summary>
+    /// <exception cref="ZipPreviewException">It can't be listed, with the reason.</exception>
+    public async Task<IReadOnlyList<ZipItem>> ListZipAsync(DownloadItem item, CancellationToken cancellationToken)
+    {
+        using var session = item.HasSession ? BrowserSession.CreateClient(item.Cookies ?? [], item.Referrer) : null;
+        return await RemoteZip.ListAsync(session ?? _http, new Uri(item.Url), cancellationToken, _sources).ConfigureAwait(false);
     }
 
     /// <summary>Adds other links to the same file. Returns how many were new.</summary>
@@ -989,6 +1103,13 @@ public sealed class DownloadManager : IAsyncDisposable
     /// <summary>Whether a finished archive is extracted: its own choice, or the setting.</summary>
     private bool ShouldExtract(DownloadItem item) => item.Extract ?? _settings().ExtractArchives;
 
+    /// <summary>Whether two downloads are in the same folder, not counting the folders types are sorted into.</summary>
+    private bool SameFolder(DownloadItem a, DownloadItem b)
+    {
+        var root = _settings().DownloadDirectory;
+        return string.Equals(FileKinds.Unsorted(a.Directory, root), FileKinds.Unsorted(b.Directory, root), StringComparison.OrdinalIgnoreCase);
+    }
+
     /// <summary>The checksum for a finished download from a checksum file in its folder that is in the list.</summary>
     private (string Expected, string Source)? FindChecksum(DownloadItem item)
     {
@@ -997,7 +1118,7 @@ public sealed class DownloadManager : IAsyncDisposable
         {
             files = [.. _items.Where(i => i.Status == DownloadStatus.Completed && i != item
                 && ChecksumFile.IsChecksumFile(i.FileName)
-                && string.Equals(i.Directory, item.Directory, StringComparison.OrdinalIgnoreCase))];
+                && SameFolder(i, item))];
         }
 
         foreach (var file in files)
@@ -1028,7 +1149,7 @@ public sealed class DownloadManager : IAsyncDisposable
             foreach (var item in _items)
             {
                 if (item == checksumFile || item.Status != DownloadStatus.Completed || item.Verification != VerifyState.None
-                    || !string.Equals(item.Directory, checksumFile.Directory, StringComparison.OrdinalIgnoreCase))
+                    || !SameFolder(item, checksumFile))
                 {
                     continue;
                 }

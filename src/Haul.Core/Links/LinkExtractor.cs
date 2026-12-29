@@ -7,7 +7,7 @@ namespace Haul.Core.Links;
 public static partial class LinkExtractor
 {
     [GeneratedRegex(@"https?://[^\s<>""'`{}|\\^]+", RegexOptions.IgnoreCase)]
-    private static partial Regex UrlRegex();
+    internal static partial Regex UrlRegex();
 
     [GeneratedRegex(@"(\.part\d+\.rar|\.r\d{2}|\.z\d{2}|\.\d{3}|\.tar\.gz|\.tar\.xz|\.tar\.bz2|\.[a-z0-9]{1,5})$", RegexOptions.IgnoreCase)]
     private static partial Regex ExtensionRegex();
@@ -83,7 +83,7 @@ public static partial class LinkExtractor
         return stem.Length == 0 ? fileName : stem;
     }
 
-    private static string TrimTrailing(string url)
+    internal static string TrimTrailing(string url)
     {
         // Sentence punctuation and unbalanced closing brackets are not part of the link.
         while (url.Length > 0)

@@ -15,6 +15,9 @@ public sealed record LinkJob(string Text, string? Package = null, string? Passwo
 {
     /// <summary>Links already worked out, with their names, sizes and checksums (from a Metalink file), added as they are.</summary>
     public IReadOnlyList<Plugins.ResolvedLink>? Links { get; init; }
+
+    /// <summary>What worked <see cref="Links"/> out, shown with them.</summary>
+    public string Via { get; init; } = "Metalink";
 }
 
 /// <summary>

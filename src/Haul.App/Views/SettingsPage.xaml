@@ -55,6 +55,22 @@
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
+                    <FontIcon Glyph="&#xE8CB;" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="Sort files into folders by type" />
+                        <TextBlock Text="New downloads go to Videos, Music, Pictures, Documents, Programs or Archives in the download folder. Other types stay outside them. With a folder for each package too, that folder goes inside." Style="{StaticResource CaptionStyle}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <ToggleSwitch Grid.Column="2" x:Name="TypeFolderToggle" OnContent="" OffContent="" MinWidth="0" Toggled="OnToggled" />
+                </Grid>
+            </Border>
+
+            <Border Style="{StaticResource CardStyle}">
+                <Grid Style="{StaticResource RowGrid}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
                     <FontIcon Glyph="&#xE7B8;" />
                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
                         <TextBlock Text="Extract archives when they finish" />

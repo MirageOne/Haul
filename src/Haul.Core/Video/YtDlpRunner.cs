@@ -50,6 +50,10 @@ public sealed class YtDlpRunner(VideoTools tools, Func<HaulSettings> settings, s
         {
             arguments.AddRange(["--ffmpeg-location", ffmpeg]);
         }
+        if (item.Referrer is { } page)
+        {
+            arguments.AddRange(["--add-headers", "Referer:" + page]);
+        }
         arguments.AddRange(["--", item.ResolvedUrl ?? item.Url]);
 
         // Video and sound arrive one after the other; the item shows them as one.

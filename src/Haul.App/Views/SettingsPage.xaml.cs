@@ -738,6 +738,7 @@ public sealed partial class SettingsPage : Page
         var s = AppServices.Settings.Current;
         FolderText.Text = s.DownloadDirectory;
         SubfolderToggle.IsOn = s.SubfolderPerPackage;
+        TypeFolderToggle.IsOn = s.SubfolderPerType;
         ExtractToggle.IsOn = s.ExtractArchives;
         VerifyToggle.IsOn = s.VerifyChecksums;
         DeleteArchiveToggle.IsOn = s.DeleteArchiveAfterExtract;
@@ -771,6 +772,7 @@ public sealed partial class SettingsPage : Page
         AppServices.Settings.Update(s =>
         {
             s.SubfolderPerPackage = SubfolderToggle.IsOn;
+            s.SubfolderPerType = TypeFolderToggle.IsOn;
             s.ExtractArchives = ExtractToggle.IsOn;
             s.VerifyChecksums = VerifyToggle.IsOn;
             s.DeleteArchiveAfterExtract = DeleteArchiveToggle.IsOn;

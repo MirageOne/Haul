@@ -329,6 +329,73 @@ public sealed partial class DownloadsPage : Page
         Manager.SetDownloadSettings(items, connectionCount, speedLimit, extractChoice);
     }
 
+    /// <summary>Asks for a fresh address when a download's link has expired, and carries on from it.</summary>
+    private async Task ChangeAddressAsync(DownloadItem item)
+    {
+        var box = new TextBox { Header = "New address", PlaceholderText = "https://…", TextWrapping = TextWrapping.Wrap };
+        var problem = new TextBlock
+        {
+            TextWrapping = TextWrapping.Wrap,
+            Visibility = Visibility.Collapsed,
+            Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SystemFillColorCriticalBrush"],
+        };
+        var checking = new ProgressBar { IsIndeterminate = true, Visibility = Visibility.Collapsed };
+        var panel = new StackPanel { Spacing = 12, MinWidth = 420 };
+        panel.Children.Add(new TextBlock
+        {
+            Text = $"When the link of {item.FileName} has expired, get a new one from the site and paste it here. " +
+                "Haul checks that it's the same file and carries on from what it already has.",
+            TextWrapping = TextWrapping.Wrap,
+        });
+        panel.Children.Add(box);
+        panel.Children.Add(checking);
+        panel.Children.Add(problem);
+
+        var dialog = new ContentDialog
+        {
+            Title = "New address",
+            Content = panel,
+            PrimaryButtonText = "Continue download",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary,
+            IsPrimaryButtonEnabled = false,
+        };
+        Uri? Address() => Haul.Core.Links.LinkExtractor.Extract(box.Text) is [var only] ? only : null;
+        box.TextChanged += (_, _) =>
+        {
+            dialog.IsPrimaryButtonEnabled = Address() is not null;
+            problem.Visibility = Visibility.Collapsed;
+        };
+
+        using var closed = new CancellationTokenSource();
+        dialog.PrimaryButtonClick += async (_, args) =>
+        {
+            // Stays open while it's checked, so a wrong address can be corrected.
+            var deferral = args.GetDeferral();
+            dialog.IsPrimaryButtonEnabled = false;
+            checking.Visibility = Visibility.Visible;
+            try
+            {
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(closed.Token);
+                timeout.CancelAfter(TimeSpan.FromSeconds(30));
+                if (Address() is { } address && await Manager.ChangeAddressAsync(item, address, timeout.Token) is { } reason)
+                {
+                    args.Cancel = true;
+                    problem.Text = reason;
+                    problem.Visibility = Visibility.Visible;
+                }
+            }
+            finally
+            {
+                checking.Visibility = Visibility.Collapsed;
+                dialog.IsPrimaryButtonEnabled = true;
+                deferral.Complete();
+            }
+        };
+        await DialogService.ShowAsync(dialog, this);
+        await closed.CancelAsync();
+    }
+
     /// <summary>Asks for other links to the same file, used when the current one fails.</summary>
     private async Task AddMirrorsAsync(DownloadItem item)
     {
@@ -574,6 +641,14 @@ public sealed partial class DownloadsPage : Page
         if (single is not null && single.Status != DownloadStatus.Completed)
         {
             Add(menu, "Add mirror…", "\uE71B", () => _ = AddMirrorsAsync(single));
+        }
+        if (single is { Status: not DownloadStatus.Completed, Handler: null })
+        {
+            Add(menu, "New address…", "\uE72C", () => _ = ChangeAddressAsync(single));
+            if (Haul.Core.Archives.RemoteZip.CanPreview(single.FileName))
+            {
+                Add(menu, "Look inside…", "\uE7B8", () => _ = ZipPreview.ShowAsync(this, single.FileName, token => Manager.ListZipAsync(single, token)));
+            }
         }
         if (single is { Status: DownloadStatus.Failed, Handler: null }
             && Uri.TryCreate(single.Referrer ?? single.Url, UriKind.Absolute, out var page))

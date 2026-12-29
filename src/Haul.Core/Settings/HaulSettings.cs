@@ -29,6 +29,9 @@ public sealed class HaulSettings
     /// <summary>Put each package in its own subfolder of the download folder.</summary>
     public bool SubfolderPerPackage { get; set; }
 
+    /// <summary>Sort downloads into Videos, Music, Documents… folders by their type (outside the package's folder).</summary>
+    public bool SubfolderPerType { get; set; }
+
     public int MaxConcurrentDownloads { get; set; } = 3;
 
     public int ConnectionsPerDownload { get; set; } = 8;

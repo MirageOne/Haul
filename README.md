@@ -16,6 +16,15 @@ JDownloader's workflow (link grabber → queue → post-processing) and reimagin
 - **Link grabber.** Paste any text (a list, HTML, a chat message), press Ctrl+V anywhere, drop links onto the window,
   or just copy links while clipboard monitoring is on. Each link is checked first: its real file name, size, and
   whether it can resume. Related files (`Movie.part1.rar`, `Movie.part2.rar`) are grouped into packages.
+- **Numbered series.** A range in a pasted link stands for all of its links: `https://site/img_[001-200].jpg` is 200 of
+  them (leading zeros, letters like `[a-f]`, and several ranges in one link work). Haul shows what it found and asks
+  before adding them.
+- **Look inside a ZIP first.** "Look inside" on a ZIP in the link grabber, or on one that hasn't finished downloading,
+  lists its folders and files with a search box. Haul fetches only the ZIP's table of contents for that.
+- **Folders by type.** Turn on "Sort files into folders by type" in Settings and new downloads go to Videos, Music,
+  Pictures, Documents, Programs or Archives inside the download folder.
+- **New address for an expired link.** Right-click > New address…, paste a fresh link to the same file, and the
+  download carries on from what it has. Haul checks the size and version first and refuses a different file.
 - **Browser integration.** The Haul extension for Edge, Chrome and Firefox (in `browser-extension/`, and built into
   Haul: Settings > Browser > Install the extension) adds "Download with Haul" to the right-click menu of links, images,
   video and audio, "Send selected links" and "Send all links on this page", and can take over the browser's own
@@ -83,6 +92,8 @@ JDownloader's workflow (link grabber → queue → post-processing) and reimagin
   sound streams sites send for the best qualities) from their GitHub releases, checks them against their published
   checksums, and keeps yt-dlp up to date; a yt-dlp or FFmpeg on the PATH is used too. When a site asks for a sign-in
   to prove you're not a bot, Haul says so rather than getting around it.
+- **Video streams on other pages.** HLS (`.m3u8`) and DASH (`.mpd`) streams named in a web page, or pasted as links,
+  are saved as MP4 through yt-dlp and FFmpeg. Copy-protected streams aren't supported.
 - **Convert videos and songs.** Right-click any finished video or song > Convert, with FFmpeg: an MP4 that plays
   everywhere (H.264 and AAC, copying the streams that already fit and re-encoding only the rest), a smaller 720p MP4,
   or just the sound as MP3 or M4A. The copy goes beside the original, one conversion at a time, with progress in the

@@ -29,16 +29,17 @@ public sealed class VideoPlugin(VideoTools tools, Func<VideoQuality> quality, IT
     public string Name => "Video sites (yt-dlp)";
 
     public string Description =>
-        "YouTube, Vimeo, Twitch, SoundCloud, TikTok and other video sites through yt-dlp: a video becomes a download, a playlist or channel its videos. Set up yt-dlp and the quality in Settings.";
+        "YouTube, Vimeo, Twitch, SoundCloud, TikTok and other video sites through yt-dlp: a video becomes a download, a playlist or channel its videos. Links to HLS and DASH streams (.m3u8, .mpd) on any site too. Set up yt-dlp and the quality in Settings.";
 
     public IReadOnlyList<string> Examples =>
     [
         "https://www.youtube.com/watch?v=VIDEO",
         "https://www.youtube.com/playlist?list=PLAYLIST",
         "https://vimeo.com/123456789",
+        "https://example.com/video/master.m3u8",
     ];
 
-    public bool CanHandle(Uri uri) => IsVideoSite(uri);
+    public bool CanHandle(Uri uri) => IsVideoSite(uri) || StreamsPlugin.IsStream(uri);
 
     public static bool IsVideoSite(Uri uri)
     {

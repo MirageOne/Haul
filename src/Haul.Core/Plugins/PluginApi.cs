@@ -18,6 +18,9 @@ public sealed record ResolvedLink(Uri Url)
 
     /// <summary>The helper program that downloads it ("yt-dlp" for videos), or null for Haul's own downloader.</summary>
     public string? Handler { get; init; }
+
+    /// <summary>The page it plays on, for streams: many sites only send them to their own page.</summary>
+    public string? Referrer { get; init; }
 }
 
 /// <summary>

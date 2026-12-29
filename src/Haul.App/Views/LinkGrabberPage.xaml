@@ -104,7 +104,7 @@
                 MinHeight="72"
                 MaxHeight="160"
                 ScrollViewer.VerticalScrollBarVisibility="Auto"
-                PlaceholderText="Paste links or any text that contains them: one per line, a web page's HTML, a chat message…"
+                PlaceholderText="Paste links or any text that contains them: one per line, a web page's HTML, a chat message… For a numbered series, write img_[001-200].jpg."
                 KeyDown="OnInputKeyDown" />
             <Button Grid.Column="1" VerticalAlignment="Stretch" MinWidth="110" Style="{StaticResource AccentButtonStyle}" Click="OnAnalyze"
                     ToolTipService.ToolTip="Find the links in this text (Ctrl+Enter)">
@@ -162,6 +162,9 @@
                                     <Run Text="  " />
                                     <Run Text="{x:Bind SizeText, Mode=OneWay}" FontWeight="SemiBold" />
                                 </TextBlock>
+                                <HyperlinkButton Content="Look inside" Padding="4,0" FontSize="12" Click="OnLookInside"
+                                                 Visibility="{x:Bind CanLookInside, Mode=OneWay}"
+                                                 ToolTipService.ToolTip="See what's in this ZIP before downloading it" />
                                 <HyperlinkButton Content="Open in Haul's browser" Padding="4,0" FontSize="12" Click="OnOpenInBrowser"
                                                  Visibility="{x:Bind IsOffline, Mode=OneWay}"
                                                  ToolTipService.ToolTip="Open the page in Haul's browser window: pass any check there and press Download, and Haul takes the download over" />

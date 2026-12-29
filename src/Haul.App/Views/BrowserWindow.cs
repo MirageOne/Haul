@@ -233,14 +233,19 @@ public sealed partial class BrowserWindow : Window
                 if (await ProbeAsync(uri, cookies, referrer) is { } probe)
                 {
                     e.Cancel = true;
-                    AppServices.Downloads.Add([new DownloadRequest(uri.AbsoluteUri)
+                    var request = new DownloadRequest(uri.AbsoluteUri)
                     {
                         FileName = name,
                         Size = probe.Size >= 0 ? probe.Size : operation.TotalBytesToReceive is > 0 and var total ? total : -1,
                         SupportsRanges = probe.SupportsRanges,
                         Cookies = cookies,
                         Referrer = referrer,
-                    }]);
+                    };
+                    // One that failed before (its address ran out) carries on; otherwise it's a new one.
+                    if (AppServices.Downloads.Revive(request) is null)
+                    {
+                        AppServices.Downloads.Add([request]);
+                    }
                     var view = new Button { Content = "Show downloads" };
                     view.Click += (_, _) => { App.MainWindow?.ShowDownloads(); App.MainWindow?.BringToFront(); };
                     Show("Haul took the download over", name, InfoBarSeverity.Success, view);

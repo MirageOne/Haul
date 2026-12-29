@@ -47,13 +47,25 @@ public sealed class PluginHost(HttpClient http, Func<string, bool> isEnabled)
             var html = await TryReadHtmlAsync(uri, cancellationToken).ConfigureAwait(false);
             if (html is not null)
             {
+                // A page can both play streams and link to files: those come together.
+                IReadOnlyList<ResolvedLink> streams = [];
+                var by = "";
                 foreach (var plugin in pagePlugins)
                 {
                     var links = plugin.Extract(uri, html);
-                    if (links is { Count: > 0 })
+                    if (links is not { Count: > 0 })
                     {
-                        return new Resolution(ResolutionKind.Expanded, links, plugin.Name);
+                        continue;
                     }
+                    if (plugin is not Video.StreamsPlugin)
+                    {
+                        return new Resolution(ResolutionKind.Expanded, [.. streams, .. links], streams.Count > 0 ? by : plugin.Name);
+                    }
+                    (streams, by) = (links, plugin.Name);
+                }
+                if (streams.Count > 0)
+                {
+                    return new Resolution(ResolutionKind.Expanded, streams, by);
                 }
             }
         }
@@ -136,6 +148,7 @@ public static class BuiltInPlugins
     public static IReadOnlyList<IPagePlugin> Page() =>
     [
         new DirectoryListingPlugin(),
+        new Video.StreamsPlugin(),
         new PageLinksPlugin(),
     ];
 }

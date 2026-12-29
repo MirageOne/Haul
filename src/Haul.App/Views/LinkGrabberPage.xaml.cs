@@ -1,3 +1,5 @@
+using Haul.Core.Archives;
+using Haul.Core.Links;
 using Haul.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -20,15 +22,31 @@ public sealed partial class LinkGrabberPage : Page
 
     public bool HasChecked(int count) => count > 0;
 
-    private void Analyze()
+    private async void Analyze()
     {
         var text = LinkInput.Text;
-        if (string.IsNullOrWhiteSpace(text))
+        if (string.IsNullOrWhiteSpace(text) || Services.DialogService.IsOpen)
         {
             return;
         }
 
-        var added = ViewModel.AddText(text);
+        var added = 0;
+        var (ranges, rest) = LinkRange.Find(text);
+        if (ranges.Count > 0)
+        {
+            // Brackets are allowed in file names too ("Show [1-12].zip"), so ask what these mean.
+            switch (await AskAboutRangesAsync(ranges))
+            {
+                case ContentDialogResult.Primary:
+                    added = ranges.Sum(ViewModel.AddRange);
+                    text = rest;
+                    break;
+                case ContentDialogResult.None:
+                    return;
+            }
+        }
+
+        added += ViewModel.AddText(text);
         if (added == 0)
         {
             App.MainWindow!.ShowToast("No new links found", "The text has no web links that are not already listed.");
@@ -41,6 +59,50 @@ public sealed partial class LinkGrabberPage : Page
                 App.MainWindow!.ShowToast("Archive password found",
                     "It's used to extract these downloads. Change it with ⋯ > Archive password.", InfoBarSeverity.Success);
             }
+        }
+    }
+
+    /// <summary>Shows what the ranges stand for. Primary: all of those links; Secondary: take them as written; None: cancel.</summary>
+    private async Task<ContentDialogResult> AskAboutRangesAsync(IReadOnlyList<LinkRange> ranges)
+    {
+        var total = ranges.Sum(r => r.Count);
+        var tooMany = total > LinkRange.Max;
+        var panel = new StackPanel { Spacing = 12, MinWidth = 420 };
+        foreach (var range in ranges.Take(5))
+        {
+            var lines = new StackPanel { Spacing = 2 };
+            lines.Children.Add(new TextBlock { Text = $"{range.Count:N0} links", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+            foreach (var line in range.Links.Count == 0 ? [range.Pattern] : new[] { range.Links[0], range.Links[1], "…", range.Links[^1] }.Distinct())
+            {
+                lines.Children.Add(new TextBlock { Text = line, TextTrimming = TextTrimming.CharacterEllipsis, Style = (Style)Application.Current.Resources["CaptionStyle"] });
+            }
+            panel.Children.Add(lines);
+        }
+        if (ranges.Count > 5)
+        {
+            panel.Children.Add(new TextBlock { Text = $"…and {ranges.Count - 5} more ranges" });
+        }
+        if (tooMany)
+        {
+            panel.Children.Add(new TextBlock { Text = $"That's more than the {LinkRange.Max:N0} links Haul adds at once. Use a smaller range.", TextWrapping = TextWrapping.Wrap });
+        }
+
+        return await Services.DialogService.ShowAsync(new ContentDialog
+        {
+            Title = tooMany ? "Too many links" : $"Add {total:N0} links?",
+            Content = panel,
+            PrimaryButtonText = tooMany ? "" : $"Add {total:N0} links",
+            SecondaryButtonText = "Use as written",
+            CloseButtonText = "Cancel",
+            DefaultButton = tooMany ? ContentDialogButton.Close : ContentDialogButton.Primary,
+        }, this);
+    }
+
+    private void OnLookInside(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is LinkRowViewModel row)
+        {
+            _ = ZipPreview.ShowAsync(this, row.FileName, token => RemoteZip.ListAsync(Services.AppServices.Http, row.Uri, token));
         }
     }
 

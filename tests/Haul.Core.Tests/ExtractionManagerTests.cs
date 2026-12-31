@@ -41,6 +41,42 @@ public sealed class ExtractionManagerTests : IDisposable
     }
 
     [Fact]
+    public async Task Clearing_the_list_keeps_what_is_still_extracting()
+    {
+        await using var manager = NewManager(Settings());
+        var extracted = Next(h => manager.Extracted += h);
+        var cleared = new List<ExtractState>();
+        // Finished downloading but not extracting yet, and (raised before the work starts) extracting.
+        manager.Completed += (_, item) =>
+        {
+            cleared.Add(item.Extraction);
+            manager.ClearCompleted();
+        };
+        manager.ListChanged += (_, _) =>
+        {
+            if (manager.Items is [{ Extraction: ExtractState.Extracting }] && !cleared.Contains(ExtractState.Extracting))
+            {
+                cleared.Add(ExtractState.Extracting);
+                manager.ClearCompleted();
+            }
+        };
+
+        var item = manager.Add([new DownloadRequest("https://files.test/plain.zip")])[0];
+        await extracted;
+
+        Assert.Equal([ExtractState.None, ExtractState.Extracting], cleared);
+        Assert.Same(item, Assert.Single(manager.Items));
+        Assert.Equal(ExtractState.Extracted, item.Extraction);
+
+        await Wait.Until(() => !manager.IsBusy);
+        await Wait.Until(() =>
+        {
+            manager.ClearCompleted();
+            return manager.Items.Count == 0;
+        });
+    }
+
+    [Fact]
     public async Task Waits_for_every_part_then_extracts_and_removes_the_parts()
     {
         var settings = Settings(delete: true);

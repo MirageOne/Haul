@@ -837,11 +837,15 @@ public sealed class DownloadManager : IAsyncDisposable
         ResumeWaitingExtractions();
     }
 
+    /// <summary>
+    /// Takes finished downloads off the list. Ones still being checked, extracted or converted stay, so their
+    /// progress and how it ends can be seen.
+    /// </summary>
     public void ClearCompleted()
     {
         lock (_gate)
         {
-            _items.RemoveAll(i => i.Status == DownloadStatus.Completed);
+            _items.RemoveAll(i => i.Status == DownloadStatus.Completed && !_settling.ContainsKey(i.Id));
         }
 
         MarkChanged();

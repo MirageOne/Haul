@@ -241,8 +241,9 @@ public sealed partial class BrowserWindow : Window
                         Cookies = cookies,
                         Referrer = referrer,
                     };
-                    // One that failed before (its address ran out) carries on; otherwise it's a new one.
-                    if (AppServices.Downloads.Revive(request) is null)
+                    // One that failed before (its address ran out) carries on, and one Haul has isn't added twice.
+                    // This window saved nothing itself, so a file that was just saved there is another one.
+                    if (AppServices.Downloads.TakeOver(request) is null)
                     {
                         AppServices.Downloads.Add([request]);
                     }

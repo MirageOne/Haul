@@ -48,6 +48,43 @@ public sealed class BrowserTakeoverTests : IAsyncDisposable
         Assert.Equal(["report.pdf from Firefox"], _taken);
     }
 
+    [Fact]
+    public async Task A_double_click_gets_the_file_once_even_when_it_finishes_in_between()
+    {
+        var message = new { type = "download", url = "https://a.test/mod.zip", fileName = "mod.zip", size = 1000 };
+        await Task.WhenAll(SendAsync(message), SendAsync(message));
+        var item = Assert.Single(_manager.Items);
+        await Wait.Until(() => item.IsFinished);
+
+        Assert.True((await SendAsync(message)).GetProperty("ok").GetBoolean());
+        Assert.Single(_manager.Items);
+
+        // Asked for again later, or after deleting it: that's on purpose.
+        item.CompletedAt = DateTimeOffset.Now.AddMinutes(-5);
+        File.SetLastWriteTimeUtc(item.FullPath, DateTime.UtcNow.AddMinutes(-5));
+        await SendAsync(message);
+        Assert.Equal(["mod.zip", "mod (2).zip"], _manager.Items.Select(i => i.FileName));
+    }
+
+    [Fact]
+    public async Task A_file_the_browser_has_just_finished_is_not_downloaded_again()
+    {
+        var path = Path.Combine(_dir.Path, "mod.zip");
+        var message = new { type = "download", url = "https://a.test/mod.zip", fileName = "mod.zip", size = 1000 };
+        File.WriteAllBytes(path, new byte[1000]);
+
+        var answer = await SendAsync(message);
+
+        Assert.False(answer.GetProperty("ok").GetBoolean());
+        Assert.Equal("The browser has already finished it.", answer.GetProperty("error").GetString());
+        Assert.Empty(_manager.Items);
+
+        // Firefox holds the name with an empty file while it downloads, and removes it when cancelled.
+        File.WriteAllBytes(path, []);
+        Assert.True((await SendAsync(message)).GetProperty("ok").GetBoolean());
+        Assert.Equal("mod.zip", Assert.Single(_manager.Items).FileName);
+    }
+
     [Theory]
     [InlineData(999, HttpStatusCode.OK)]
     [InlineData(1000, HttpStatusCode.Forbidden)]

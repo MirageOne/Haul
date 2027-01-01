@@ -67,10 +67,9 @@ public sealed class BrowserTakeover(HttpClient http, DownloadManager downloads)
                     Cookies = cookies,
                     Referrer = referrer,
                 };
-                if (downloads.Revive(request) is null
-                    && downloads.FindDuplicate(request) is not { Kind: DuplicateKind.InList, Item.Status: not DownloadStatus.Failed })
+                if (downloads.TakeOver(request) is null)
                 {
-                    downloads.Add([request]);
+                    return "The browser has already finished it.";
                 }
                 Taken?.Invoke(request.FileName!, download.Browser);
                 return null;

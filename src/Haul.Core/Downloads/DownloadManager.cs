@@ -39,6 +39,12 @@ public sealed record DownloadRequest(string Url)
 
     public bool Start { get; init; } = true;
 
+    /// <summary>
+    /// A browser was downloading it. Firefox keeps the name with an empty file, which goes when it lets go of the
+    /// download, so that one doesn't make this "name (2)".
+    /// </summary>
+    public bool FromBrowser { get; init; }
+
     /// <summary>Cookies from Haul's browser window, for a download it handed over.</summary>
     public IReadOnlyList<SessionCookie>? Cookies { get; init; }
 
@@ -228,7 +234,7 @@ public sealed class DownloadManager : IAsyncDisposable
 
                 var wanted = NameFor(request, uri);
                 var directory = TargetDirectory(request, wanted, settings);
-                var name = FileNames.MakeUnique(directory, wanted, IsPathTaken);
+                var name = FileNames.MakeUnique(directory, wanted, IsPathTaken, ignoreEmpty: request.FromBrowser);
 
                 var item = new DownloadItem
                 {
@@ -503,6 +509,56 @@ public sealed class DownloadManager : IAsyncDisposable
         Start(item);
         MarkChanged();
         return item;
+    }
+
+    private readonly Lock _takingOver = new();
+
+    /// <summary>
+    /// Adds a download a browser started, unless Haul has it: one that failed carries on, and one still in the
+    /// list or finished a moment ago (a double click) isn't downloaded twice. Returns the download, or null when
+    /// the browser has just finished saving the same file to the same folder itself.
+    /// </summary>
+    public DownloadItem? TakeOver(DownloadRequest request)
+    {
+        lock (_takingOver) // two clicks can arrive at once
+        {
+            if (Revive(request) is { } revived)
+            {
+                return revived;
+            }
+
+            var duplicate = FindDuplicate(request);
+            if (duplicate is { Kind: DuplicateKind.InList, Item: { Status: not DownloadStatus.Failed } waiting })
+            {
+                return waiting;
+            }
+            if (duplicate is { Kind: DuplicateKind.Downloaded, Item: { } done } && DateTimeOffset.Now - done.CompletedAt < JustNow
+                && (request.Size <= 0 || request.Size == done.TotalBytes) && (File.Exists(done.FullPath) || Path.Exists(done.ExtractedTo)))
+            {
+                return done;
+            }
+            if (Uri.TryCreate(request.Url, UriKind.Absolute, out var uri) && NameFor(request, uri) is var name
+                && IsJustSaved(Path.Combine(TargetDirectory(request, name, _settings()), name), request.Size))
+            {
+                return null;
+            }
+            return Add([request with { FromBrowser = true }]).FirstOrDefault();
+        }
+    }
+
+    private static readonly TimeSpan JustNow = TimeSpan.FromMinutes(1);
+
+    private static bool IsJustSaved(string path, long size)
+    {
+        try
+        {
+            var file = new FileInfo(path);
+            return size > 0 && file.Exists && file.Length == size && DateTime.UtcNow - file.LastWriteTimeUtc < JustNow;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     /// <summary>Lists what's in a ZIP that is still to be downloaded.</summary>

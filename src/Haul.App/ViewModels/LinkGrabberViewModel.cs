@@ -393,6 +393,7 @@ public sealed partial class LinkGrabberViewModel : ObservableObject
 
     public int StartChecked(bool startNow)
     {
+        RecheckDuplicates(); // a browser may have handed one of them over since; ones ticked again on purpose stay ticked
         return StartRows(Rows.Where(r => r.IsChecked && r.State != LinkState.Offline).ToList(), startNow);
     }
 

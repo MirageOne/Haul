@@ -180,6 +180,10 @@ async function onDownload(item) {
   if (!IS_FIREFOX) {
     try { await api.downloads.pause(item.id); paused = true; } catch { /* finished already, or can't be paused */ }
   }
+  // A small file can be finished before the browser has even woken the extension: it stays there, or there would be two.
+  const [current] = await api.downloads.search({ id: item.id });
+  if (!current || current.state !== "in_progress") return;
+  item = current;
 
   const finalUrl = isWeb(item.finalUrl) ? item.finalUrl : item.url;
   let answer;

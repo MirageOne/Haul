@@ -83,7 +83,7 @@ public static class FileNames
     /// Returns a path in <paramref name="directory"/> that is not taken by an existing file or by
     /// one of <paramref name="reserved"/>: "file.zip", then "file (2).zip", "file (3).zip"…
     /// </summary>
-    public static string MakeUnique(string directory, string fileName, Func<string, bool>? reserved = null)
+    public static string MakeUnique(string directory, string fileName, Func<string, bool>? reserved = null, bool ignoreEmpty = false)
     {
         var stem = Path.GetFileNameWithoutExtension(fileName);
         var ext = Path.GetExtension(fileName);
@@ -97,7 +97,7 @@ public static class FileNames
         bool Taken(string name)
         {
             var full = Path.Combine(directory, name);
-            return File.Exists(full) || Directory.Exists(full) || File.Exists(full + ".haulpart") || reserved?.Invoke(full) == true;
+            return File.Exists(full) && !(ignoreEmpty && new FileInfo(full).Length == 0) || Directory.Exists(full) || File.Exists(full + ".haulpart") || reserved?.Invoke(full) == true;
         }
     }
 

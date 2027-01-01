@@ -76,6 +76,72 @@ public sealed class ExtractionManagerTests : IDisposable
         });
     }
 
+    /// <summary>Does something once, as soon as an extraction has been set going (before its work starts).</summary>
+    private static void WhenExtracting(DownloadManager manager, Action<DownloadItem> action)
+    {
+        var done = 0;
+        manager.ListChanged += (_, _) =>
+        {
+            if (manager.Items.LastOrDefault(i => i.Extraction == ExtractState.Extracting) is { } item
+                && Interlocked.Exchange(ref done, 1) == 0)
+            {
+                action(item);
+            }
+        };
+    }
+
+    [Fact]
+    public async Task Stopping_any_part_stops_the_set_and_keeps_the_archive()
+    {
+        var settings = Settings(delete: true);
+        await using var manager = NewManager(settings);
+        var stopped = new TaskCompletionSource();
+        var ended = 0;
+        manager.Extracted += (_, _) => ended++;
+        manager.ExtractionFailed += (_, _) => ended++;
+        WhenExtracting(manager, item =>
+        {
+            manager.StopExtracting(item);
+            stopped.TrySetResult();
+        });
+
+        var items = manager.Add([.. Enumerable.Range(1, 3).Select(i => new DownloadRequest($"https://files.test/split.7z.00{i}"))]);
+        await stopped.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        await Wait.Until(() => !manager.IsBusy);
+
+        Assert.Equal(0, ended);
+        Assert.All(items, i =>
+        {
+            Assert.Equal(ExtractState.None, i.Extraction);
+            Assert.True(File.Exists(i.FullPath));
+        });
+        Assert.Equal(3, Directory.GetFileSystemEntries(settings.DownloadDirectory).Length);
+
+        // Still there to extract when asked.
+        var extracted = Next(h => manager.Extracted += h);
+        await Wait.Until(() => items.All(manager.IsSettled));
+        manager.Extract(items[1]);
+        await extracted;
+        Assert.All(items, i => Assert.Equal(ExtractState.Extracted, i.Extraction));
+    }
+
+    [Fact]
+    public async Task Removing_an_archive_stops_extracting_it()
+    {
+        var settings = Settings();
+        await using var manager = NewManager(settings);
+        var removed = new TaskCompletionSource<Task>();
+        WhenExtracting(manager, item => removed.TrySetResult(manager.RemoveAsync([item], deleteFiles: false)));
+
+        var item = manager.Add([new DownloadRequest("https://files.test/plain.zip")])[0];
+        await (await removed.Task.WaitAsync(TimeSpan.FromSeconds(30)));
+
+        // Done with the archive by the time it's removed, so it can be deleted.
+        Assert.False(manager.IsBusy);
+        Assert.Empty(manager.Items);
+        Assert.Equal([item.FullPath], Directory.GetFileSystemEntries(settings.DownloadDirectory));
+    }
+
     [Fact]
     public async Task Waits_for_every_part_then_extracts_and_removes_the_parts()
     {

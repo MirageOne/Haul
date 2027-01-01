@@ -67,6 +67,62 @@ public sealed class ArchiveExtractorTests
 {
     private static readonly string Fixtures = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Archives");
 
+    private sealed class OnProgress(Action<double> report) : IProgress<double>
+    {
+        public void Report(double value) => report(value);
+    }
+
+    [Theory]
+    [InlineData("plain.zip", 0)]
+    [InlineData("plain.7z", 0)]
+    [InlineData("Rar5.rar", 0)]
+    [InlineData("bundle.tar.gz", 0)]
+    [InlineData("wrapped.zip", 1)] // the archive inside is already out and being extracted
+    public async Task Stopping_leaves_only_the_archive(string file, double after)
+    {
+        using var dir = new TempDir();
+        var path = Path.Combine(dir.Path, file);
+        File.Copy(Path.Combine(Fixtures, file), path);
+        using var cts = new CancellationTokenSource();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ArchiveExtractor.ExtractAsync([path], [],
+            new OnProgress(p =>
+            {
+                if (p >= after)
+                {
+                    cts.Cancel();
+                }
+            }), cts.Token));
+
+        Assert.Equal([path], Directory.GetFileSystemEntries(dir.Path));
+    }
+
+    [Fact]
+    public async Task Stops_in_the_middle_of_a_large_file_in_a_tar()
+    {
+        using var dir = new TempDir();
+        var large = Path.Combine(dir.Path, "large.bin");
+        File.WriteAllBytes(large, new byte[20_000_000]);
+        var path = Path.Combine(dir.Path, "large.tar");
+        using (var tar = new System.Formats.Tar.TarWriter(File.Create(path)))
+        {
+            tar.WriteEntry(large, "large.bin");
+        }
+        File.Delete(large);
+
+        using var cts = new CancellationTokenSource();
+        var reached = 0.0;
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ArchiveExtractor.ExtractAsync([path], [],
+            new OnProgress(p =>
+            {
+                reached = p;
+                cts.Cancel();
+            }), cts.Token));
+
+        Assert.InRange(reached, 0, 0.5);
+        Assert.Equal([path], Directory.GetFileSystemEntries(dir.Path));
+    }
+
     /// <summary>Copies fixtures into a fresh folder and returns the paths there, in the given order.</summary>
     private static string[] Stage(TempDir dir, params string[] names) =>
         [.. names.Select(n =>

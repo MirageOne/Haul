@@ -87,6 +87,7 @@ public static class ArchiveExtractor
 
             // What comes out of a download is a download too: Windows should be as careful with it.
             InternetMark.CopyToFolder(first, work);
+            ct.ThrowIfCancellationRequested();
         }
         catch
         {
@@ -109,7 +110,12 @@ public static class ArchiveExtractor
                 File.Delete(output);
                 return nested with { Password = password ?? nested.Password };
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (OperationCanceledException)
+            {
+                File.Delete(output); // only half the work: it comes out of the outer archive again next time
+                throw;
+            }
+            catch (Exception)
             {
                 // Keep the inner archive as the result; it is still a valid file.
             }
@@ -317,7 +323,7 @@ public static class ArchiveExtractor
     private static int ExtractTar(string path, bool gzip, string root, IProgress<double>? progress, CancellationToken ct)
     {
         using var file = File.OpenRead(path);
-        using var counted = new ProgressStream(file, progress);
+        using var counted = new ProgressStream(file, progress, ct);
         using Stream source = gzip ? new GZipStream(counted, CompressionMode.Decompress) : counted;
         using var reader = new TarReader(source);
 
@@ -450,7 +456,8 @@ public static class ArchiveExtractor
     }
 
     /// <summary>Reports how far through the underlying file reading has got.</summary>
-    private sealed class ProgressStream(Stream inner, IProgress<double>? progress) : Stream
+    /// <summary>Reports how far a file was read, and stops in the middle of a large entry when cancelled.</summary>
+    private sealed class ProgressStream(Stream inner, IProgress<double>? progress, CancellationToken ct) : Stream
     {
         public override bool CanRead => true;
         public override bool CanSeek => false;
@@ -460,6 +467,7 @@ public static class ArchiveExtractor
 
         public override int Read(byte[] buffer, int offset, int count)
         {
+            ct.ThrowIfCancellationRequested();
             var read = inner.Read(buffer, offset, count);
             if (inner.Length > 0)
             {

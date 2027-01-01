@@ -65,7 +65,10 @@ public sealed class DownloadManager : IAsyncDisposable
     private readonly Task _ticker;
     private volatile bool _dirty;
 
-    private readonly HashSet<string> _extracting = [];
+    /// <summary>An archive being extracted or waiting its turn: its parts, and what stops it.</summary>
+    private sealed record Extraction(IReadOnlyList<DownloadItem> Parts, CancellationTokenSource Stop);
+
+    private readonly Dictionary<string, Extraction> _extracting = [];
 
     /// <summary>Finished downloads whose checks and extraction are still being set going.</summary>
     private readonly Dictionary<Guid, int> _settling = [];
@@ -787,7 +790,10 @@ public sealed class DownloadManager : IAsyncDisposable
         }
     }
 
-    /// <summary>Removes downloads from the list. Unfinished part files are always deleted.</summary>
+    /// <summary>
+    /// Removes downloads from the list, and stops extracting or converting them. Unfinished part files are
+    /// always deleted.
+    /// </summary>
     public async Task RemoveAsync(IEnumerable<DownloadItem> items, bool deleteFiles)
     {
         var toRemove = items.ToList();
@@ -804,17 +810,18 @@ public sealed class DownloadManager : IAsyncDisposable
                 {
                     converting.Cancel();
                 }
+                StopExtractingLocked(item);
             }
         }
 
         MarkChanged();
 
-        // Wait for cancelled transfers to close their part files.
+        // Wait for cancelled transfers and extractions to close their files.
         for (var i = 0; i < 100; i++)
         {
             lock (_gate)
             {
-                if (!toRemove.Any(item => _running.ContainsKey(item.Id)))
+                if (!toRemove.Any(item => _running.ContainsKey(item.Id) || _extracting.Values.Any(e => e.Parts.Contains(item))))
                 {
                     break;
                 }
@@ -1429,6 +1436,7 @@ public sealed class DownloadManager : IAsyncDisposable
 
         List<DownloadItem> set;
         string setKey;
+        Extraction extraction;
         lock (_gate)
         {
             set = [.. _items
@@ -1465,7 +1473,8 @@ public sealed class DownloadManager : IAsyncDisposable
             }
 
             setKey = item.Directory.ToLowerInvariant() + "|" + name.Key;
-            if (!_extracting.Add(setKey))
+            extraction = new Extraction(set, new CancellationTokenSource());
+            if (!_extracting.TryAdd(setKey, extraction))
             {
                 return;
             }
@@ -1480,7 +1489,27 @@ public sealed class DownloadManager : IAsyncDisposable
         }
 
         MarkChanged();
-        _ = Task.Run(() => ExtractSetAsync(setKey, set, item.Directory, name.Key, password));
+        _ = Task.Run(() => ExtractSetAsync(setKey, extraction, item.Directory, name.Key, password));
+    }
+
+    /// <summary>
+    /// Stops extracting the archive the item is (a part of), or takes it out of the queue. What was extracted so
+    /// far is deleted and the archive stays. It isn't extracted again unless asked to.
+    /// </summary>
+    public void StopExtracting(DownloadItem item)
+    {
+        lock (_gate)
+        {
+            StopExtractingLocked(item);
+        }
+    }
+
+    private void StopExtractingLocked(DownloadItem item)
+    {
+        foreach (var extraction in _extracting.Values.Where(e => e.Parts.Contains(item)).ToList())
+        {
+            extraction.Stop.Cancel();
+        }
     }
 
     private void ResumeWaitingExtractions()
@@ -1497,8 +1526,10 @@ public sealed class DownloadManager : IAsyncDisposable
         }
     }
 
-    private async Task ExtractSetAsync(string setKey, List<DownloadItem> set, string directory, string key, string? password)
+    private async Task ExtractSetAsync(string setKey, Extraction extraction, string directory, string key, string? password)
     {
+        var (set, stop) = extraction;
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(_shutdown.Token, stop.Token);
         var lead = set[0];
         void Finish(ExtractState state, string? message, string? output = null)
         {
@@ -1512,7 +1543,7 @@ public sealed class DownloadManager : IAsyncDisposable
 
         try
         {
-            await _extractGate.WaitAsync(_shutdown.Token).ConfigureAwait(false);
+            await _extractGate.WaitAsync(cts.Token).ConfigureAwait(false);
             try
             {
                 var volumes = Directory.Exists(directory) ? ArchiveNames.VolumesIn(directory, key) : [];
@@ -1537,7 +1568,7 @@ public sealed class DownloadManager : IAsyncDisposable
                     }
                 });
 
-                var result = await ArchiveExtractor.ExtractAsync(volumes, passwords, progress, _shutdown.Token).ConfigureAwait(false);
+                var result = await ArchiveExtractor.ExtractAsync(volumes, passwords, progress, cts.Token).ConfigureAwait(false);
                 if (result.Password is not null)
                 {
                     Passwords.Add(result.Password);
@@ -1558,6 +1589,14 @@ public sealed class DownloadManager : IAsyncDisposable
             }
 
             Extracted?.Invoke(this, lead);
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested)
+        {
+            foreach (var part in set)
+            {
+                part.Extract = false; // nor after a later checksum check
+            }
+            Finish(ExtractState.None, null);
         }
         catch (OperationCanceledException) when (_shutdown.IsCancellationRequested)
         {
@@ -1583,6 +1622,7 @@ public sealed class DownloadManager : IAsyncDisposable
                     Release(part.Id);
                 }
             }
+            stop.Dispose();
             MarkChanged();
         }
     }

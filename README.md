@@ -141,7 +141,8 @@ JDownloader's workflow (link grabber → queue → post-processing) and reimagin
   stop and ask.
   One file or folder lands directly in the download folder instead of in an extra folder; an archive that only wraps
   another one (a `.tar` inside a `.gz`) is unpacked all the way. Entry names can't write outside the output folder, and
-  links inside archives are skipped.
+  links inside archives are skipped. Right-click > Stop extracting ends an extraction and deletes what it had written;
+  the archive stays, and Extract starts it again.
 - **Checksum files.** When a `.sfv`, `.md5`, `.sha1`, `.sha256`, `.sha512` or `SHA256SUMS`-style file comes with your
   downloads, every file it lists is checked after it finishes (or right away, if the checksum file arrives last), and
   before it's extracted. A file that doesn't match shows as Damaged, isn't extracted, and gets a notification;

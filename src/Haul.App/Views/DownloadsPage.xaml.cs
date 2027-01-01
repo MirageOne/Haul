@@ -603,6 +603,11 @@ public sealed partial class DownloadsPage : Page
         {
             Add(menu, archive.Extraction == ExtractState.Extracted ? "Extract again" : "Extract", "\uE7B8", () => Manager.Extract(archive));
         }
+        var extracting = items.Where(i => i.Status == DownloadStatus.Completed && i.Extraction == ExtractState.Extracting).ToList();
+        if (extracting.Count > 0)
+        {
+            Add(menu, "Stop extracting", "\uE71A", () => extracting.ForEach(Manager.StopExtracting));
+        }
         AddConvert(menu, items);
         var damaged = items.Where(i => i.Verification == VerifyState.Failed && !i.IsActive).ToList();
         if (damaged.Count > 0)

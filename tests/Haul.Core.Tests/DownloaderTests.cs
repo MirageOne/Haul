@@ -90,12 +90,16 @@ public sealed class DownloaderTests : IDisposable
     {
         var data = RandomBytes(2_000_000);
         var server = new FakeServer(data);
-        var limiter = new BandwidthLimiter { BytesPerSecond = 2_000_000 };
+        var limiter = new BandwidthLimiter { BytesPerSecond = 1_000_000 };
         var downloader = new SegmentedDownloader(new HttpClient(server), limiter);
         var item = NewItem();
 
-        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(400));
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => downloader.RunAsync(item, FastOptions, cts.Token));
+        // Paused once something has arrived, however long that takes on a slow computer.
+        using var cts = new CancellationTokenSource();
+        var run = downloader.RunAsync(item, FastOptions, cts.Token);
+        await Wait.Until(() => item.ReceivedBytes > 0 || run.IsCompleted);
+        await cts.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
 
         var before = item.ReceivedBytes;
         Assert.InRange(before, 1, data.Length - 1);

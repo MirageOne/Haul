@@ -26,11 +26,14 @@ public sealed class FileVersionTests : IDisposable
     /// <summary>Downloads part of the file, then saves and reloads the item as a restart would.</summary>
     private async Task<DownloadItem> PartlyDownloadedAsync(FakeServer server)
     {
-        var limiter = new BandwidthLimiter { BytesPerSecond = 2_000_000 };
+        // Stopped once something has arrived, however long that takes on a slow computer.
+        var limiter = new BandwidthLimiter { BytesPerSecond = 1_000_000 };
         var item = NewItem();
-        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(400));
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            new SegmentedDownloader(new HttpClient(server), limiter).RunAsync(item, Fast, cts.Token));
+        using var cts = new CancellationTokenSource();
+        var run = new SegmentedDownloader(new HttpClient(server), limiter).RunAsync(item, Fast, cts.Token);
+        await Wait.Until(() => item.ReceivedBytes > 0 || run.IsCompleted);
+        await cts.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
         Assert.InRange(item.ReceivedBytes, 1, server.Content.Length - 1);
 
         var store = new DownloadStore(Path.Combine(_dir.Path, "list.json"));
